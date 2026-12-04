@@ -113,7 +113,7 @@ const G = {
   if(d===2){const x=rnd(1,9),y=rnd(1,9),A=2*x+3*y,B=3*x+2*y;return{t:"num",q:`If 2x + 3y = ${A} and 3x + 2y = ${B}, what is the value of x + y?`,a:x+y,x:`Add the equations: 5x + 5y = ${A+B}, so x + y = ${(A+B)/5}. No need to solve for each variable.`};}
   let r1=rnd(-6,9),r2=rnd(-6,9);while(r2===r1)r2=rnd(-6,9);const S=r1+r2,P=r1*r2;
   const t=(v,s)=>v===0?"":(v<0?" − ":" + ")+(Math.abs(v)===1&&s?"":Math.abs(v))+s;
-  return{t:"num",q:`The equation x²${t(-S,"x")}${t(P,"")} = 0 has two solutions. What is the positive difference between them?`,a:Math.abs(r1-r2),x:`Factor: (x ${r1<0?"+ "+(-r1):"− "+r1})(x ${r2<0?"+ "+(-r2):"− "+r2}) = 0, so x = ${r1} or x = ${r2}. The difference is ${Math.abs(r1-r2)}.`};
+  return{t:"num",q:`The equation x²${t(-S,"x")}${t(P,"")} = 0 has two solutions. What is the positive difference between them?`,a:Math.abs(r1-r2),x:`Factor: ${[r1,r2].map(v=>v===0?"x":`(x ${v<0?"+ "+(-v):"− "+v})`).join("")} = 0, so x = ${r1} or x = ${r2}. The difference is ${Math.abs(r1-r2)}.`};
  },
  wp(d){
   if(d===1){const s=pick([30,40,45,50,55,60,65]),h=rnd(2,5);return{t:"num",q:`A bus travels at a constant ${s} miles per hour for ${h} hours. How many miles does it travel?`,a:s*h,x:`Distance = rate × time = ${s} × ${h} = ${s*h}.`};}
@@ -156,16 +156,16 @@ const MSQ = {
    return {t:"ms",q:`List L: ${xs.join(", ")}<br>Which of the following numbers in list L are greater than the arithmetic mean of list L?<br><span class="ctx">Indicate <b>all</b> such numbers.</span>`,o:o.map(String),a:o.map((v,i)=>v>mean?i:-1).filter(i=>i>=0),x:`The mean is ${xs.reduce((s,v)=>s+v,0)} ÷ 5 = ${+mean.toFixed(2)}.`}; }
 };
 function toMC(it){
-  const a=it.a, int=Number.isInteger(a), c=new Set();
-  [a+1,a-1,a*2,a/2,a+2,a-2,a+10,a*1.5,a+5].forEach(v=>{ v = int ? Math.round(v) : +v.toFixed(2); if(v!==a && v>=0) c.add(v); });
+  const a=it.a, int=Number.isInteger(a), half=!int&&Number.isInteger(a*2), c=new Set();
+  [a+1,a-1,a*2,a/2,a+2,a-2,a+10,a*1.5,a+5,a+3,a-3].forEach(v=>{ v = int ? Math.round(v) : half ? Math.round(v*2)/2 : +v.toFixed(2); if(v!==a && (v>=0 || a<0)) c.add(v); });
   const o=[a,...shuffle([...c]).slice(0,4)].sort((p,q)=>p-q);
   return {...it,t:"mc",o:o.map(String),a:o.indexOf(a),fiveChoice:true};
 }
 const DEPTS = ["Biology","History","Economics","Physics","Music"];
 function genDI(d){
   const ds = shuffle(DEPTS).slice(0,4), pc = [10,20,25,30,40,50,-10,-20,-25];
-  const rows = ds.map(n=>{ const y1=pick([80,120,140,160,200,240,300]), p=pick(pc); return {n,y1,p,y2:y1*(1+p/100)}; });
-  if(new Set(rows.map(r=>r.p)).size<4) rows[0].p = rows[0].p===50?-10:50, rows[0].y2 = rows[0].y1*(1+rows[0].p/100);
+  let ps; do { ps = shuffle(pc).slice(0,4); } while(Math.max(...ps) <= 0);
+  const rows = ds.map((n,i)=>{ const y1=pick([80,120,140,160,200,240,300]), p=ps[i]; return {n,y1,p,y2:Math.round(y1*(100+p)/100)}; });
   const tbl = `<div class="scroll"><table class="dt"><caption>Students enrolled in four departments</caption><thead><tr><th>Department</th><th>2024</th><th>2025</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.n}</td><td>${r.y1}</td><td>${r.y2}</td></tr>`).join("")}</tbody></table></div>`;
   const r = pick(rows), t1 = rows.reduce((s,x)=>s+x.y1,0), t2 = rows.reduce((s,x)=>s+x.y2,0);
   if(d===1) return {t:"num",q:`${tbl}By what percent did enrollment in ${r.n} change from 2024 to 2025? (Enter a negative number for a decrease.)`,a:r.p,x:`(${r.y2} − ${r.y1}) ÷ ${r.y1} × 100 = ${r.p}%.`};
@@ -187,21 +187,40 @@ function genQ(n, d){
 // ---------- state ----------
 const KEY = "ascent.gre-toefl.v1";
 const fresh = () => ({v:2,name:"",track:null,tg:{gv:160,gq:160,gw:4.5,tf:5},dt:{GRE:"",TOEFL:""},placed:{GRE:false,TOEFL:false},m:{},route:{GRE:[],TOEFL:[]},seen:[],hist:[],days:[],log:[],sims:[],u:0});
+// make any saved object safe to use: fill missing fields, drop bad values, turn targets into numbers
+function clean(o){
+  const f = fresh(), obj = x => x && typeof x==="object" && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [];
+  const num = (x,a,b,d) => { const v=parseFloat(x); return isFinite(v) ? clamp(v,a,b) : d; };
+  const day = x => typeof x==="string" && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : "";
+  const tg = obj(o.tg), dt = obj(o.dt), pl = obj(o.placed), ro = obj(o.route), m = {};
+  Object.entries(obj(o.m)).forEach(([k,v]) => { const x=parseFloat(v); if(isFinite(x) && SKM[k.split(".")[0]]) m[k] = clamp(x,0,100); });
+  const has = t => TRACK[t].some(id => Object.keys(m).some(k => k.startsWith(id+".")));
+  const okK = k => typeof k==="string" && !!SKM[k.split(".")[0]] && SKM[k.split(".")[0]].nodes.some(n=>n[0]===k.split(".")[1]);
+  return {...f, u: +o.u||0, name: typeof o.name==="string" ? o.name.slice(0,40) : "",
+    track: o.track==="GRE"||o.track==="TOEFL" ? o.track : null,
+    tg: {gv:Math.round(num(tg.gv,130,170,f.tg.gv)), gq:Math.round(num(tg.gq,130,170,f.tg.gq)), gw:Math.round(num(tg.gw,0,6,f.tg.gw)*2)/2, tf:Math.round(num(tg.tf,1,6,f.tg.tf)*2)/2},
+    dt: {GRE:day(dt.GRE), TOEFL:day(dt.TOEFL)}, placed: {GRE:!!pl.GRE && has("GRE"), TOEFL:!!pl.TOEFL && has("TOEFL")}, m,
+    route: {GRE:arr(ro.GRE).filter(okK), TOEFL:arr(ro.TOEFL).filter(okK)},
+    seen: arr(o.seen).filter(x=>typeof x==="string"), hist: arr(o.hist).filter(h=>h&&typeof h.d==="string"&&isFinite(+h.o)).slice(-300),
+    days: arr(o.days).filter(x=>typeof x==="string").slice(-400), log: arr(o.log).filter(l=>l&&okK(l.k)&&typeof l.d==="string").slice(0,60),
+    sims: arr(o.sims).filter(x=>x&&typeof x==="object").slice(0,40)};
+}
 function migrate(o){
-  if(!o) return fresh();
-  if(o.v===2) return o;
+  if(!o || typeof o!=="object" || Array.isArray(o)) return fresh();
+  if(o.v===2) return clean(o);
   if(o.v!==1) return fresh();
-  const n = fresh(); n.name=o.name||""; n.tg=o.tg||n.tg; n.u=o.u||0; n.days=o.days||[]; n.log=(o.log||[]).filter(l=>SK.some(s=>l.k.startsWith(s.id+".")));
+  const ren = k => k==="gv.cr" ? "gv.ra" : k==="tl.cv" ? "tl.an" : k;
+  const n = fresh(); n.name=o.name||""; n.tg=o.tg||n.tg; n.u=o.u||0; n.days=o.days||[]; n.log=(Array.isArray(o.log)?o.log:[]).filter(l=>l&&typeof l.k==="string").map(l=>({...l,k:ren(l.k)})).filter(l=>SK.some(s=>l.k.startsWith(s.id+".")));
   const m = {...(o.m||{})}; if(m["gv.cr"]!=null) m["gv.ra"]=m["gv.cr"]; if(m["tl.cv"]!=null) m["tl.an"]=m["tl.cv"];
   SK.forEach(s=>{ const have=s.nodes.map(x=>m[s.id+"."+x[0]]).filter(v=>v!=null), avg=Object.keys(m).filter(k=>k.startsWith(s.id+".")).map(k=>m[k]); const fill = have.length?have.reduce((a,b)=>a+b,0)/have.length:(avg.length?avg.reduce((a,b)=>a+b,0)/avg.length:null); if(fill!=null) s.nodes.forEach(x=>{ const k=s.id+"."+x[0]; n.m[k]=m[k]??Math.round(fill); }); });
   ["GRE","TOEFL"].forEach(T=>{ n.placed[T] = !!o.placed && TRACK[T].every(s=>n.m[s+"."+SKM[s].nodes[0][0]]!=null); });
   n.track = o.ex && o.ex.gre && !o.ex.toefl ? "GRE" : o.ex && o.ex.toefl && !o.ex.gre ? "TOEFL" : null;
   n.dt = {GRE:(o.dt&&o.dt.gre)||"", TOEFL:(o.dt&&o.dt.toefl)||""};
-  return n;
+  return clean(n);
 }
 let S = null;
 try { const r = localStorage.getItem(KEY); if(r) S = JSON.parse(r); } catch(e) {}
-S = migrate(S);
+try { S = migrate(S); } catch(e) { S = fresh(); }
 let dbRef = null, writing = false, again = false, saveT = null;
 const setSync = t => { $("#sync").textContent = t; };
 function save(){
@@ -244,7 +263,7 @@ use("tts").then(t=>{caps.tts=t;}); use("dictation").then(d=>{caps.dict=d; if(d) 
 // ---------- derived numbers ----------
 const T = () => S.track;
 const skills = () => (TRACK[T()]||[]).map(id=>SKM[id]);
-const nm = k => S.m[k] ?? 0;
+const nm = k => { const v = +S.m[k]; return S.m[k]!=null && isFinite(v) ? clamp(v,0,100) : 0; };
 const skM = s => { const ns = SKM[s].nodes; return ns.reduce((a,n)=>a+nm(s+"."+n[0]),0)/ns.length; };
 const isVQ = s => s==="gv"||s==="gq";
 const est = (s,M) => isVQ(s) ? Math.round(130+40*M/100) : s==="gw" ? Math.round(12*M/100)/2 : Math.round((1+5*M/100)*2)/2;
@@ -272,7 +291,7 @@ function snapshot(){
   const i = S.hist.findIndex(h=>h.d===d && h.t===T());
   if(i>=0) S.hist[i]=e; else S.hist.push(e);
   if(S.hist.length>300) S.hist.splice(0, S.hist.length-300);
-  if(!S.days.includes(d)) { S.days.push(d); if(S.days.length>400) S.days.shift(); }
+  if(!S.days.includes(d)) { S.days.push(d); if(S.days.length>400) S.days.splice(0, S.days.length-400); }
 }
 function streak(){
   let n=0; const d=new Date();
@@ -282,7 +301,7 @@ function streak(){
   return n;
 }
 function weeksLeft(){
-  const s = S.dt[T()]; const t = s ? parseDay(s) : null;
+  const s = S.dt[T()]; const t = typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s) ? parseDay(s) : null;
   if(!t || isNaN(t)) return {w:8, date:null};
   const days = Math.ceil((t - new Date())/864e5);
   return {w:clamp(Math.ceil(days/7),1,52), date:t, days};
@@ -308,9 +327,12 @@ function queueFor(k, want, d){
   if(pool.some(gkey)){
     const groups = {}; pool.forEach(i=>{ (groups[gkey(i)]=groups[gkey(i)]||[]).push(i); });
     const ranked = Object.values(groups).map(g=>({g, sc: g.reduce((a,i)=>a+seenPen(i.id),0)/g.length + Math.abs(g.reduce((a,i)=>a+i.d,0)/g.length-d)*8 + Math.random()*6})).sort((a,b)=>a.sc-b.sc);
-    const out = [];
-    for(const r of ranked){ if(out.length>=want) break; const items = (k==="ts.rp"||k==="ts.iv") ? r.g : r.g.slice().sort((a,b)=>a.d-b.d); out.push(...items); }
-    return out.slice(0, Math.max(want, out.length));
+    const ord = g => (k==="ts.rp"||k==="ts.iv") ? g : g.slice().sort((a,b)=>a.d-b.d);
+    const out = [], left = [];
+    for(const r of ranked){ if(out.length + r.g.length <= want) out.push(...ord(r.g)); else left.push(r); }
+    // fill what's left from the best remaining set, cut to fit (a passage can carry fewer questions)
+    if(out.length < want && left.length) out.push(...ord(left[0].g).slice(0, want - out.length));
+    return out;
   }
   const used = new Set(), out = [];
   for(let i=0;i<want;i++){ const it = pickOne(k, d, used); if(!it) break; used.add(it.id); out.push(it); }
@@ -348,10 +370,10 @@ function goalsForm(){
   const g = T()==="GRE";
   return `<fieldset class="fs"><legend>${g?"GRE":"TOEFL"} goals</legend>
    <label class="f" for="fName">First name (optional)<input type="text" id="fName" value="${esc(S.name)}" maxlength="40" autocomplete="given-name"></label>
-   <div class="fr">${g?`<label class="f" for="fGv">Verbal target (130–170)<input type="number" id="fGv" min="130" max="170" step="1" value="${S.tg.gv}"></label>
-   <label class="f" for="fGq">Quant target (130–170)<input type="number" id="fGq" min="130" max="170" step="1" value="${S.tg.gq}"></label>
-   <label class="f" for="fGw">Writing target (0–6)<input type="number" id="fGw" min="0" max="6" step="0.5" value="${S.tg.gw}"></label>`
-   :`<label class="f" for="fTf">Target band per section (1–6)<input type="number" id="fTf" min="1" max="6" step="0.5" value="${S.tg.tf}"></label>`}
+   <div class="fr">${g?`<label class="f" for="fGv">Verbal target (130–170)<input type="number" id="fGv" min="130" max="170" step="1" value="${esc(S.tg.gv)}"></label>
+   <label class="f" for="fGq">Quant target (130–170)<input type="number" id="fGq" min="130" max="170" step="1" value="${esc(S.tg.gq)}"></label>
+   <label class="f" for="fGw">Writing target (0–6)<input type="number" id="fGw" min="0" max="6" step="0.5" value="${esc(S.tg.gw)}"></label>`
+   :`<label class="f" for="fTf">Target band per section (1–6)<input type="number" id="fTf" min="1" max="6" step="0.5" value="${esc(S.tg.tf)}"></label>`}
    <label class="f" for="fDt">Test date<input type="date" id="fDt" value="${esc(S.dt[T()])}"></label></div>
    <p class="note">${g?"Check each program's requirements. Many competitive programs look for 155–165 on Verbal and Quant and 4.0 or higher on Writing.":"Check each university's requirements. Many ask for an overall band of about 4.5–5 (CEFR B2–C1)."}</p></fieldset>`;
 }
@@ -389,7 +411,7 @@ function vSet(){
   $("#sw").onclick = () => { S.track = other; save(); route(); };
   $("#rePl").onclick = () => startPlacement();
   $("#cpy").onclick = () => { const t=JSON.stringify(S); const p = navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(); p.then(()=>{$("#pMsg").textContent="Copied. Keep it somewhere safe.";},()=>{$("#imp").value=t;$("#pMsg").textContent="Copy was blocked, so the text is in the box above. Select and copy it.";}); };
-  $("#impB").onclick = () => { try { const r=migrate(JSON.parse($("#imp").value)); if(!r.m||!Object.keys(r.m).length) throw 0; S=r; save(); route(); } catch(e){ $("#pMsg").textContent="That text isn't a saved Ascent progress."; } };
+  $("#impB").onclick = () => { try { const r=migrate(JSON.parse($("#imp").value)); if(!Object.keys(r.m).length) throw 0; if(!r.track) r.track = r.placed.GRE ? "GRE" : r.placed.TOEFL ? "TOEFL" : null; S=r; save(); route(); } catch(e){ $("#pMsg").textContent="That text isn't a saved Ascent progress."; } };
   let armed=false; $("#rst").onclick = () => { if(!armed){ armed=true; $("#rst").textContent="Click again to erase everything"; return; } S=fresh(); save(); route(); };
 }
 
@@ -398,7 +420,7 @@ function vGuide(){
   const g = GUIDE[T()];
   main.innerHTML = `<section class="band hero"><div class="wrap"><div><span class="tag ${T()}" style="background:#ffffff26">${T()} exam guide</span><h1 style="margin-top:10px">${esc(g.title)}</h1><p style="margin-top:10px">${esc(g.total)}</p></div></div></section>
    <section class="band"><div class="wrap"><h2 style="margin-bottom:12px">Structure and timing</h2>
-    <div class="scroll"><table class="gt stack"><thead><tr><th>Section</th><th>What's in it</th><th>Time</th><th>Notes</th></tr></thead><tbody>${g.rows.map(r=>`<tr>${r.map((c,i)=>`<td${i===2?' class="nw"':""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <div class="scroll"><table class="gt stack"><thead><tr><th>Section</th><th>What's in it</th><th>Time</th><th>Notes</th></tr></thead><tbody>${g.rows.map(r=>`<tr>${r.map((c,i)=>`<td data-l="${["Section","What's in it","Time","Notes"][i]}"${i===2?' class="nw"':""}>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <div class="two" style="margin-top:28px"><div><h2 style="margin-bottom:12px">How it works on test day</h2><ul class="facts">${g.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></div>
      <div><h2 style="margin-bottom:12px">${esc(g.scaleTitle)}</h2><ul class="scale">${g.scale.map(([s,d])=>`<li><b>${esc(s)}</b><span>${esc(d)}</span></li>`).join("")}</ul></div></div>
     <h2 style="margin:28px 0 12px">Question types and what Ascent practices</h2>
@@ -431,7 +453,7 @@ function plNext(){
     <div class="meter"><span>Overall</span><div class="bar"><i style="width:${done/total*100}%;--c:var(--ink)"></i></div><span>${done} of ${total}</span></div>
     <div id="slot"></div>
     <div class="acts" style="margin-top:14px"><button class="btn ghost sm" id="idk">I don't know</button><button class="btn ghost sm" id="skipS">Skip ${esc(SKM[s].name)} (not studied yet)</button></div>
-    <p class="note" style="margin-top:8px">${s==="gw"?"Claude scores this short essay on the GRE 0–6 scale.":"No feedback during placement. Answer as you would on test day."}</p></div></section>`;
+    <p class="note" style="margin-top:8px">${s==="gw"?"Claude scores this short essay on the GRE 0–6 scale. Where Claude scoring isn't available, you score it with a short checklist.":"No feedback during placement. Answer as you would on test day."}</p></div></section>`;
   const fin = (s0, info) => {
     markSeen(it.id);
     if(info && info.direct!=null){ PL.th = clamp(info.direct,3,95); PL.k = PLEN[s]; return plNext(); }
@@ -465,7 +487,7 @@ function vHome(){
     ? `<div class="chip"><span>Verbal + Quant, estimated</span><strong>${est("gv",skM("gv"))+est("gq",skM("gq"))}</strong><em>target ${S.tg.gv+S.tg.gq}</em></div><div class="chip"><span>Analytical Writing, estimated</span><strong>${est("gw",skM("gw")).toFixed(1)}</strong><em>target ${(+S.tg.gw).toFixed(1)}</em></div>`
     : `<div class="chip"><span>Overall band, estimated</span><strong>${toeflOverall().toFixed(1)} · ${CEFR(toeflOverall())}</strong><em>target ${(+S.tg.tf).toFixed(1)}</em></div><div class="chip"><span>Comparable old scale</span><strong>about ${Math.round(clamp((toeflOverall()-1)/5*120,0,120)/5)*5}</strong><em>of 120</em></div>`;
   main.innerHTML = `<section class="band hero"><div class="wrap"><div><span class="tag ${T()}" style="background:#ffffff26">${T()} track</span><h1 style="margin-top:10px">${hi} ${T()} prep is at Level ${L}: ${LV[L-1]}. ${Math.round(o.toward)}% of the way to your targets.</h1>
-     <p style="margin-top:12px">${wl.date ? `${wl.days>0?wl.days+" days":"Test day is here"} until your ${T()}. ` : ""}${streak()>1?`${streak()}-day practice streak. `:""}Next up: ${esc(nodeName(p3[0]))}.</p></div>
+     <p style="margin-top:12px">${wl.date ? (wl.days>1 ? `${wl.days} days until your ${T()}. ` : wl.days===1 ? `1 day until your ${T()}. ` : wl.days===0 ? "Test day is here. Good luck! " : "Your test date has passed. Set a new one in Settings. ") : ""}${streak()>1?`${streak()}-day practice streak. `:""}Next up: ${esc(nodeName(p3[0]))}.</p></div>
     <div class="hstats"><div class="ring" role="img" aria-label="Overall mastery ${Math.round(o.M)} percent"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${R}" fill="none" stroke="#ffffff2a" stroke-width="14"/><circle cx="75" cy="75" r="${R}" fill="none" stroke="#f2b600" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C*o.M/100} ${C}"/></svg><b>${Math.round(o.M)}%<small>overall mastery</small></b></div>
      <div class="chips">${chips}</div></div></div></section>
    <section class="band"><div class="wrap"><div class="h2row"><div><h2>Your learning map</h2><p class="muted small" style="margin:4px 0 0">One station for each official ${T()} question type, ordered by your gaps and paced over ${wl.w} week${wl.w>1?"s":""}. Tap a station to practice it.</p></div>
@@ -496,11 +518,11 @@ function drawRoute(){
     const pts = Array.from({length:n},(_,i)=>[xs(i),ys(i)]);
     let d = `M${pts[0][0]},${pts[0][1]}`;
     for(let i=1;i<n;i++){ const [x0,y0]=pts[i-1],[x1,y1]=pts[i]; if(y0===y1) d+=` L${x1},${y1}`; else { const dir = x0 > W/2 ? 1 : -1, off = Math.min(46, dir>0 ? W-x0-4 : x0-4); d+=` C${x0+dir*off},${y0} ${x1+dir*off},${y1} ${x1},${y1}`; } }
-    const nextSet = new Set(plan()), wl = weeksLeft(), per = Math.max(1, Math.ceil(rt.length / wl.w));
+    const nextSet = new Set(plan()), wl = weeksLeft(), wkOf = i => Math.floor(i*wl.w/rt.length)+1;
     let h = `<svg class="path" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--line)" stroke-width="10" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/></svg>`;
     rt.forEach((k,i) => {
       const s=k.split(".")[0], m=Math.round(nm(k)), cls = m>=85?"done":nextSet.has(k)?"next":"";
-      if(i%per===0 && wl.w>1) h += `<span class="wk" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px">Week ${Math.floor(i/per)+1}</span>`;
+      if(wl.w>1 && (i===0 || wkOf(i)!==wkOf(i-1))) h += `<span class="wk" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px">Week ${wkOf(i)}</span>`;
       h += `<button class="stn ${cls}" data-go="${k}" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px;--c:${color(s)};--p:${m}" aria-label="${esc(nodeName(k))}, ${m}% mastered"><span class="dot"><span>${m>=85?"✓":m}</span></span><span class="nm">${esc(nodeName(k))}</span><span class="sk">${esc(SKM[s].name)}</span></button>`;
     });
     const gp = pts[n-1];
@@ -581,9 +603,11 @@ function startSim(sid){
   SM = {sid, q, i:0, res:[], end: Date.now()+cfg.min*60000, over:false};
   view = "sim"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true;
   clearInterval(simTimer);
-  simTimer = setInterval(()=>{ const left = SM.end-Date.now(), el=$("#clock"); if(el) el.textContent = left>0 ? `${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")} left` : "Time's up"; if(left<=0 && !SM.over){ SM.over=true; clearInterval(simTimer); smFinish(); } }, 500);
+  simTimer = setInterval(()=>{ const left = SM.end-Date.now(), el=$("#clock"); if(el) el.textContent = left>0 ? `${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")} left` : "Time's up"; if(left<=0 && !SM.over){ keepOpen(); SM.over=true; SM.timeUp=true; clearInterval(simTimer); smFinish(); } }, 500);
   smNext();
 }
+// when a drill stops mid-answer, keep a written or spoken response that was already typed so it still gets scored
+function keepOpen(){ const cur = SM.q[SM.i], ta = $("#say"); if(cur && !SM.res[SM.i] && ta && (cur.it.t==="wr"||cur.it.t==="iv") && ta.value.trim()) SM.res[SM.i] = {it:cur.it, k:cur.k, sc:0, text:ta.value.trim()}; }
 function smNext(){
   if(SM.over) return;
   if(SM.i >= SM.q.length){ SM.over = true; clearInterval(simTimer); return smFinish(); }
@@ -595,26 +619,27 @@ function smNext(){
   const rec = (sc, info) => { if(SM.over) return; SM.res[SM.i] = {it, k, sc: sc==null?0:sc, text: info&&info.text, given: info&&info.given}; SM.i++; smNext(); };
   mountItem($("#slot"), it, "sim", rec);
   $("#skipI").onclick = () => rec(0, {given:"skipped"});
-  $("#endS").onclick = () => { SM.over = true; clearInterval(simTimer); smFinish(); };
+  $("#endS").onclick = () => { keepOpen(); SM.over = true; clearInterval(simTimer); smFinish(); };
 }
 async function smFinish(){
   const cfg = SIM[SM.sid], s = SM.sid;
   main.innerHTML = `<section class="band"><div class="res"><h1>Scoring your ${esc(cfg.label.toLowerCase())}…</h1><p class="muted" id="gst">${SM.res.some(r=>r&&r.text)?"Claude is scoring your written and spoken responses.":""}</p></div></section>`;
   for(const r of SM.res){ if(r && r.text!=null && (r.it.t==="wr"||r.it.t==="iv")){ try { const g = await claudeGrade(r.it.t==="iv"?"iv":r.it.kind, r.it, r.text); r.g = g; r.sc = toS(r.it.t==="iv"?"iv":r.it.kind, g.band); } catch(e){ r.g = null; r.sc = 0; r.ungraded = true; } } }
-  const done = SM.res.filter(Boolean), unanswered = SM.q.length - done.length;
-  const f = SM.q.length ? done.reduce((a,r)=>a+r.sc,0)/SM.q.length : 0;
+  // answers Claude couldn't score are left out of the score instead of counting as 0
+  const done = SM.res.filter(Boolean), unanswered = SM.q.length - done.length, ungraded = done.filter(r=>r.ungraded).length, denom = SM.q.length - ungraded;
+  const f = denom ? done.filter(r=>!r.ungraded).reduce((a,r)=>a+r.sc,0)/denom : 0;
   done.forEach(r => { if(!r.ungraded){ S.m[r.k] = clamp(nm(r.k) + 6*(r.sc - prob(nm(r.k), r.it.d)), 0, 100); markSeen(r.it.id); } });
-  const e = T()==="GRE" ? (s==="gw" ? (done[0]&&done[0].g ? done[0].g.band : null) : Math.round(130+40*f)) : Math.round((1+5*f)*2)/2;
+  const e = !denom ? null : T()==="GRE" ? (s==="gw" ? (done[0]&&done[0].g ? done[0].g.band : null) : Math.round(130+40*f)) : Math.round((1+5*f)*2)/2;
   const label = e==null ? "Not scored" : T()==="GRE" ? (s==="gw"?e.toFixed(1)+" / 6":String(e)) : `${e.toFixed(1)} · ${CEFR(e)}`;
-  S.sims.unshift({d:today(), sid:s, f:Math.round(f*100)}); S.sims = S.sims.slice(0,40);
-  S.log.unshift({d:today(), k:SKM[s].id+"."+SKM[s].nodes[0][0], label:`Timed ${cfg.label.toLowerCase()}`, r:`${Math.round(f*100)}%`}); S.log=S.log.slice(0,60);
+  if(e!=null){ S.sims.unshift({d:today(), sid:s, f:Math.round(f*100)}); S.sims = S.sims.slice(0,40); }
+  S.log.unshift({d:today(), k:SKM[s].id+"."+SKM[s].nodes[0][0], label:`Timed ${cfg.label.toLowerCase()}`, r: e==null ? "Not scored" : `${Math.round(f*100)}%`}); S.log=S.log.slice(0,60);
   snapshot(); save();
   const ans = r => { const it=r.it; if(r.given==="skipped") return "Skipped"; if(it.t==="mc") return r.given!=null&&it.o[r.given]!=null ? esc(it.o[r.given]) : "—"; return ""; };
-  const right = it => it.t==="mc" ? esc(it.o[it.a]) : it.t==="ms"||it.t==="se" ? it.a.map(i=>esc(it.o[i])).join("; ") : it.t==="tc" ? it.bl.map((b,i)=>esc(b[it.a[i]])).join(" · ") : it.t==="num" ? String(it.a) : it.t==="bs" ? esc(it.q.replace(/\//g," ")) : it.t==="rp" ? esc(it.q) : "";
+  const right = it => it.t==="mc" ? esc(it.o[it.a]) : it.t==="ms"||it.t==="se" ? it.a.map(i=>esc(it.o[i])).join("; ") : it.t==="tc" ? it.bl.map((b,i)=>esc(b[it.a[i]])).join(" · ") : it.t==="num" ? String(it.a) : it.t==="bs" ? esc(it.q.replace(/\//g," ")) : it.t==="rp" ? esc(it.q) : it.t==="cw" && it._blanks ? it._blanks.map(esc).join(" · ") : "";
   main.innerHTML = `<section class="band"><div class="res"><span class="tag ${SKM[s].ex}" style="justify-self:center">${SKM[s].ex} · timed drill</span><h1>${esc(cfg.label)}</h1>
    <div class="big">${esc(label)}</div>
-   <p class="muted">${Math.round(f*100)}% of available credit${unanswered?`, with ${unanswered} item${unanswered>1?"s":""} left unanswered when time ran out`:""}. ${T()==="GRE"&&s!=="gw"?"This is a rough 130–170 estimate from one short section.":T()==="TOEFL"?"This is a rough band estimate from one short module.":""}</p>
-   <div class="lvls" style="text-align:left">${SM.q.map((q,i)=>{const r=SM.res[i], it=q.it; const ok=r&&r.sc>=.7; return `<details class="rev"><summary><span class="dotx ${!r?"":ok?"ok":r.sc>=.4?"pt":"no"}"></span>${i+1}. ${esc(nodeName(q.k))}${r&&r.g?` · score ${r.g.band}`:""}${!r?" · not reached":""}</summary><div class="small">${it.p?`<p class="muted">${esc(BANK.P[it.p].slice(0,160))}…</p>`:""}${it.q&&it.t!=="cw"&&it.t!=="bs"&&it.t!=="rp"?`<p>${it.q}</p>`:""}${it.c?`<p>“${esc(it.c)}”</p>`:""}${r&&ans(r)?`<p>Your answer: ${ans(r)}</p>`:""}${right(it)?`<p>Correct: <b>${right(it)}</b></p>`:""}${r&&r.g?`<p>${esc(r.g.summary)}</p>${r.g.fixes.length?`<ul>${r.g.fixes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}`:""}${r&&r.ungraded?`<p class="muted">Claude scoring wasn't available, so this response wasn't scored.</p>`:""}${it.x?`<p class="muted">${it.x}</p>`:""}</div></details>`;}).join("")}</div>
+   <p class="muted">${e==null&&!denom ? "Claude scoring wasn't available, so this drill couldn't be scored." : e==null ? "This essay wasn't scored." : s==="gw" ? "" : `${Math.round(f*100)}% of available credit${unanswered?`, with ${unanswered} item${unanswered>1?"s":""} left unanswered ${SM.timeUp?"when time ran out":"when you ended the drill"}`:""}${ungraded?`. ${ungraded} written or spoken response${ungraded>1?"s":""} couldn't be scored without Claude and ${ungraded>1?"aren't":"isn't"} counted`:""}.`} ${T()==="GRE"&&s!=="gw"?"This is a rough 130–170 estimate from one short section.":T()==="TOEFL"?"This is a rough band estimate from one short module.":""}</p>
+   <div class="lvls" style="text-align:left">${SM.q.map((q,i)=>{const r=SM.res[i], it=q.it; const ok=r&&r.sc>=.7; return `<details class="rev"><summary><span class="dotx ${!r||r.ungraded?"":ok?"ok":r.sc>=.4?"pt":"no"}"></span>${i+1}. ${esc(nodeName(q.k))}${r&&r.g?` · score ${r.g.band}`:""}${!r?" · not reached":""}</summary><div class="small">${it.p?`<p class="muted">${esc(BANK.P[it.p].slice(0,160))}…</p>`:""}${it.q&&it.t!=="cw"&&it.t!=="bs"&&it.t!=="rp"?`<p>${it.q}</p>`:""}${it.c?`<p>“${esc(it.c)}”</p>`:""}${r&&ans(r)?`<p>Your answer: ${ans(r)}</p>`:""}${right(it)?`<p>Correct: <b>${right(it)}</b></p>`:""}${r&&r.g?`<p>${esc(r.g.summary)}</p>${r.g.fixes.length?`<ul>${r.g.fixes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}`:""}${r&&r.ungraded?`<p class="muted">Claude scoring wasn't available, so this response wasn't scored.</p>`:""}${it.x?`<p class="muted">${it.x}</p>`:""}</div></details>`;}).join("")}</div>
    <div class="acts" style="justify-content:center"><button class="btn" id="again">Try another drill</button><button class="btn ghost" id="map">Back to map</button></div></div></section>`;
   $("#again").onclick = () => startSim(s);
   $("#map").onclick = () => route("home");
@@ -638,15 +663,24 @@ function speak(lines, onEnd){
 }
 
 // ---------- scoring helpers ----------
-const NUMW = {one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,fifteen:15,twenty:20};
-const words = s => s.toLowerCase().replace(/[’]/g,"'").replace(/[^a-z0-9' ]+/g," ").split(/\s+/).filter(Boolean).map(w=>NUMW[w]!=null?String(NUMW[w]):w);
+const NUMW = {zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100};
+// contractions count the same as the full form ("I'm" = "I am")
+const CONTR = {"i'm":"i am","you're":"you are","we're":"we are","they're":"they are","it's":"it is","that's":"that is","there's":"there is","what's":"what is","let's":"let us","i've":"i have","you've":"you have","we've":"we have","they've":"they have","i'll":"i will","you'll":"you will","we'll":"we will","they'll":"they will","it'll":"it will","i'd":"i would","you'd":"you would","won't":"will not","can't":"can not","cannot":"can not","shan't":"shall not"};
+const words = s => s.toLowerCase().replace(/[’]/g,"'").replace(/[^a-z0-9' ]+/g," ").split(/\s+/).filter(Boolean)
+  .flatMap(w => (CONTR[w] || (/n't$/.test(w) ? w.slice(0,-3)+" not" : w)).split(" "))
+  .map(w=>NUMW[w]!=null?String(NUMW[w]):w);
 function matchWords(target, said){
-  const a = words(target), b = words(said), dp = Array.from({length:a.length+1},()=>new Array(b.length+1).fill(0));
+  // normalize each displayed word separately so the highlight lines up with what's shown
+  const raw = target.split(/\s+/).filter(Boolean), a = [], owner = [];
+  raw.forEach((w,ri) => words(w).forEach(x => { a.push(x); owner.push(ri); }));
+  const b = words(said), dp = Array.from({length:a.length+1},()=>new Array(b.length+1).fill(0));
   for(let i=a.length-1;i>=0;i--) for(let j=b.length-1;j>=0;j--) dp[i][j] = a[i]===b[j] ? dp[i+1][j+1]+1 : Math.max(dp[i+1][j],dp[i][j+1]);
-  const hit = new Array(a.length).fill(false); let i=0,j=0;
-  while(i<a.length&&j<b.length){ if(a[i]===b[j]){hit[i]=true;i++;j++;} else if(dp[i+1][j]>=dp[i][j+1]) i++; else j++; }
-  const extra = Math.max(0, b.length - dp[0][0]);
-  return {hit, raw:target.split(/\s+/), score: a.length ? clamp((dp[0][0] - .5*extra)/a.length,0,1) : 0};
+  const got = new Array(a.length).fill(false); let i=0,j=0;
+  while(i<a.length&&j<b.length){ if(a[i]===b[j]){got[i]=true;i++;j++;} else if(dp[i+1][j]>=dp[i][j+1]) i++; else j++; }
+  const hit = raw.map((_,ri) => owner.every((o,k) => o!==ri || got[k]));
+  // a wrong word is a miss already; only words beyond the sentence's length count as extra
+  const extra = Math.max(0, b.length - a.length);
+  return {hit, raw, score: a.length ? clamp((dp[0][0] - .5*extra)/a.length,0,1) : 0};
 }
 const rpScore = r => r>=.999?5:r>=.85?4:r>=.65?3:r>=.4?2:r>0?1:0;
 const RP_DESC = ["No usable response","Very little of the sentence captured","A large part of the sentence missing","Mostly complete, but the meaning isn't accurate","Meaning kept, with minor word or grammar changes","Exact, fully intelligible repetition"];
@@ -665,8 +699,9 @@ async function claudeGrade(kind, it, text){
   const v = await sm.json(prompt, {modelTier:"default"});
   let band = parseFloat(v && v.band); if(isNaN(band)) throw {code:"bad"};
   band = kind==="gre" ? Math.round(clamp(band,0,6)*2)/2 : Math.round(clamp(band,0,5));
-  const arr = x => Array.isArray(x) ? x.slice(0,3).map(String) : [];
-  return {band, max, summary:String(v.summary||""), strengths:arr(v.strengths), fixes:arr(v.fixes), better:String(v.better||"")};
+  const str = x => typeof x==="string" ? x.trim() : typeof x==="number" ? String(x) : "";
+  const arr = x => Array.isArray(x) ? x.map(str).filter(Boolean).slice(0,3) : [];
+  return {band, max, summary:str(v.summary), strengths:arr(v.strengths), fixes:arr(v.fixes), better:str(v.better)};
 }
 const SELF = {
   gre:["I took a clear position and kept it throughout","Each paragraph develops one reason with a specific example","I addressed a counterargument or a case where the claim fails","Ideas connect with clear transitions","Grammar and word choice rarely get in the way"],
@@ -676,8 +711,20 @@ const SELF = {
 };
 
 // ---------- item renderer: modes prac (feedback), place (no feedback), sim (timed, no feedback) ----------
+// numeric entry: integers, decimals or one fraction; $ , % and spaces ignored; − accepted as minus. null if it isn't a number
+function parseNum(raw){
+  const v = String(raw).trim().replace(/[\u2212\u2013]/g,"-").replace(/[$%\s]/g,"");
+  if(/,/.test(v) && !/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) return null;
+  const c = v.replace(/,/g,""), m = c.match(/^(-?(?:\d+\.?\d*|\.\d+))(?:\/(-?\d+\.?\d*))?$/);
+  if(!m) return null;
+  const n = m[2]!=null ? +m[1] / +m[2] : +m[1];
+  return isFinite(n) ? n : null;
+}
 function bsChunks(it){ const end = /[.?!]$/.test(it.q) ? it.q.slice(-1) : ""; return {toks: it.q.slice(0, end?-1:undefined).split("/"), end}; }
-function bsShow(w, first, i){ if(first) return w[0].toUpperCase()+w.slice(1); if(i===0 && !/^I\b/.test(w)) return w[0].toLowerCase()+w.slice(1); return w; }
+// the first chunk is shown in lower case in the pool so it doesn't give the answer away, but only when its first word
+// is an ordinary word: names, days and titles ("Mia", "Monday", "Professor Lee") keep their capital
+const BS_LOWER = new Set("the a an my your our their his her its this that these those it we they you he she there here what when where why how who which can could would should will do does did is are was were have has had please let if yes no not some most all each every one to in on at for by from with after before because so but and maybe actually sure thanks thank sorry well just".split(" "));
+function bsShow(w, first, i){ if(first) return w[0].toUpperCase()+w.slice(1); if(i===0 && BS_LOWER.has(w.split(/\s+/)[0].toLowerCase())) return w[0].toLowerCase()+w.slice(1); return w; }
 function mountItem(box, it, mode, done){
   const prac = mode==="prac", t = it.t, L = "ABCDEFGH";
   const ord = it.o ? (it.qc||it.fiveChoice||t==="ms"&&/^\d/.test(it.o[0]) ? it.o.map((_,i)=>i) : shuffle(it.o.map((_,i)=>i))) : null;
@@ -699,7 +746,7 @@ function mountItem(box, it, mode, done){
     const ords = it.bl.map(b=>shuffle(b.map((_,i)=>i)));
     body = `<div class="q">${esc(it.q)}</div><p class="ctx">For each blank select one entry from the corresponding column. Fill all blanks in the way that best completes the text.</p><div class="tcg">${it.bl.map((b,bi)=>`<div class="tcc"><div class="tch">Blank (${"i".repeat(bi+1).replace("iii","iii")})</div>${ords[bi].map(oi=>`<button type="button" class="opt tco" data-b="${bi}" data-o="${oi}" aria-pressed="false"><span>${esc(b[oi])}</span></button>`).join("")}</div>`).join("")}</div>`;
   } else if(t==="num"){
-    body = `<div class="q">${it.q}</div><label class="f" for="numIn" style="max-width:260px">Your answer<input type="text" id="numIn" inputmode="decimal" autocomplete="off"></label><p class="ctx">Numeric entry: type an integer or decimal, or a fraction such as 3/4.</p>`;
+    body = `<div class="q">${it.q}</div><label class="f" for="numIn" style="max-width:260px">Your answer<input type="text" id="numIn" inputmode="text" autocomplete="off"></label><p class="ctx">Numeric entry: type an integer or decimal, or a fraction such as 3/4.</p>`;
   } else if(t==="cw"){
     const sents = it.q.match(/[^.!?]+[.!?]+\s*/g) || [it.q];
     let out = esc(sents[0]), wi = 0; const blanks = [];
@@ -748,7 +795,7 @@ function mountItem(box, it, mode, done){
   } else if(t==="tc"){
     box.querySelectorAll(".tco").forEach(b => b.onclick = () => { if(answered) return; const bi=+b.dataset.b; tsel[bi] = +b.dataset.o; box.querySelectorAll(`.tco[data-b="${bi}"]`).forEach(x=>{const on=+x.dataset.o===tsel[bi]; x.classList.toggle("sel",on); x.setAttribute("aria-pressed",on);}); go.disabled = tsel.some(v=>v==null); });
   } else if(t==="num"){
-    const ni = $("#numIn"); ni.oninput = () => go.disabled = !ni.value.trim(); ni.onkeydown = e => { if(e.key==="Enter" && !go.disabled){ e.preventDefault(); go.click(); } };
+    const ni = $("#numIn"); ni.oninput = () => { go.disabled = !ni.value.trim(); if(!answered) fbk.innerHTML = ""; }; ni.onkeydown = e => { if(e.key==="Enter" && !go.disabled){ e.preventDefault(); go.click(); } };
   } else if(t==="cw"){
     const ins = [...box.querySelectorAll(".cwi")];
     ins.forEach((x,i) => { x.oninput = () => { go.disabled = !ins.some(y=>y.value.trim()); if(x.value.length>=it._blanks[i].length && ins[i+1]) ins[i+1].focus(); }; });
@@ -770,7 +817,7 @@ function mountItem(box, it, mode, done){
     if(t==="mc"){ sc = sel===it.a ? 1 : 0; given = sel; }
     else if(t==="se"||t==="ms"){ const a=new Set(it.a); sc = sel.size===a.size && [...sel].every(x=>a.has(x)) ? 1 : 0; }
     else if(t==="tc"){ sc = tsel.every((v,i)=>v===it.a[i]) ? 1 : 0; }
-    else if(t==="num"){ const v=$("#numIn").value.trim().replace(/[$,%\s]/g,""); const n = v.includes("/") ? v.split("/").reduce((p,q)=>+p/+q) : parseFloat(v); sc = Math.abs(n - it.a) <= (it.tol||0.011) ? 1 : 0; fb = sc?"":`The answer is <b>${it.a}</b>.`; }
+    else if(t==="num"){ const n = parseNum($("#numIn").value); if(n==null){ fbk.innerHTML = `<div class="exp no"><p style="margin:0">Enter a number, such as 12, -3.5 or 3/4.</p></div>`; return; } sc = Math.abs(n - it.a) <= (it.tol||0.011) ? 1 : 0; fb = sc?"":`The answer is <b>${it.a}</b>.`; }
     else if(t==="cw"){ const ins=[...box.querySelectorAll(".cwi")]; let ok=0; ins.forEach((x,i)=>{ const good = x.value.trim().toLowerCase()===it._blanks[i].toLowerCase(); ok+=good; if(prac){ x.classList.add(good?"ok":"no"); x.readOnly=true; if(!good) x.insertAdjacentHTML("afterend",`<span class="fix">${esc(it._blanks[i])}</span>`);} }); sc = ins.length ? ok/ins.length : 0; fb = `${ok} of ${ins.length} words correct.`; }
     else if(t==="bs"){ sc = chosen.map(i=>it._toks[i]).join("/") === it._toks.join("/") ? 1 : 0; fb = sc ? "" : `Correct order: <b>${esc(it.q.replace(/\//g," "))}</b>`; }
     else if(t==="rp"){ if(caps.dict && dictState==="listening"){ try { await caps.dict.stop(); } catch(e){} } const r = matchWords(it.q, $("#say").value), p = rpScore(r.score); sc = p/5; fb = `<div class="diff">${r.raw.map((w,i)=>`<span class="${r.hit[i]?"hit":"miss"}">${esc(w)}</span>`).join(" ")}</div><p class="small" style="margin-top:6px"><b>Score ${p}/5</b> on the ETS Listen and Repeat scale: ${RP_DESC[p]}.</p>`; }
@@ -803,7 +850,7 @@ function mountItem(box, it, mode, done){
       finish(r.band, `<div class="fb"><div class="small muted">${kind==="gre"?"Estimated GRE Analytical Writing score":"Estimated task score on the ETS 0–5 rubric"}</div><div class="band">${kind==="gre"?r.band.toFixed(1):r.band}<span class="small muted"> / ${r.max}</span></div><p style="margin:0">${esc(r.summary)}</p>${r.strengths.length?`<div><b>Working well</b><ul>${r.strengths.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}${r.fixes.length?`<div><b>To raise your score</b><ul>${r.fixes.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}${r.better?`<div><b>A stronger version of one sentence</b><p style="margin:4px 0 0">${esc(r.better)}</p></div>`:""}<p class="note">Feedback by Claude. A practice estimate, not an official score.</p></div>`);
     } catch(e){
       go.textContent = "Score it";
-      fbk.innerHTML = `<div class="fb"><b>${e&&e.code==="rate_limited"?"Claude feedback is busy right now.":"Claude feedback isn't available in this view."} Check your response against the list instead:</b>${SELF[kind].map(c=>`<label style="display:flex;gap:10px;align-items:center;min-height:36px"><input type="checkbox" class="selfc" style="width:20px;height:20px"> ${esc(c)}</label>`).join("")}</div>`;
+      fbk.innerHTML = `<div class="fb"><b>${e&&e.code==="rate_limited"?"Claude feedback is busy right now.":e&&e.code==="bad"?"Claude couldn't score this response.":"Claude feedback isn't available in this view."} Check your response against the list instead:</b>${SELF[kind].map(c=>`<label style="display:flex;gap:10px;align-items:center;min-height:36px"><input type="checkbox" class="selfc" style="width:20px;height:20px"> ${esc(c)}</label>`).join("")}</div>`;
       go.disabled = false;
       go.onclick = () => { const n = box.querySelectorAll(".selfc:checked").length; const band = kind==="gre" ? Math.round(n*1.2*2)/2 : n; finish(band, `<div class="fb"><div class="small muted">Self-check score (${n} of 5 boxes)</div><div class="band">${band}<span class="small muted"> / ${kind==="gre"?6:5}</span></div><p class="note">Practice estimate from your own check, not an official score.</p></div>`); };
     }
