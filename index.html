@@ -32,7 +32,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand{font:800 20px/1 Sora,sans-serif;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
 .brand svg{width:26px;height:26px}
 .sync{font-size:13px;opacity:.8;margin-left:auto}
-.top .ghost{border-color:#ffffff55;color:#fff}
+.top .ghost,.top .btn.ghost{border-color:#ffffff55;color:#fff}
 .hero{background:var(--hero);color:#fff;padding-top:8px}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.4fr) auto;gap:28px;align-items:center}
 .hero p{color:#dfe3ff;max-width:60ch}
@@ -207,12 +207,57 @@ table.dt,table.gt{border-collapse:collapse;width:100%;font-size:15px}
 .dotx{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none}.dotx.ok{background:var(--ok)}.dotx.no{background:var(--bad)}.dotx.pt{background:var(--gold)}
 @media(max-width:860px){.card.split{grid-template-columns:1fr}.two{grid-template-columns:1fr}.intro{grid-template-columns:1fr}}
 @media(max-width:600px){.hero .wrap{grid-template-columns:1fr}.ring{width:120px;height:120px}.ring b{font-size:28px}.lvrow{grid-template-columns:minmax(0,1fr) auto}.lvrow .bar{grid-column:1/-1;grid-row:2}.qc{grid-template-columns:1fr}}
+/* study plan, decay, vocabulary, report */
+:root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05)}
+.top{flex-wrap:wrap}
+.goalbar{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:#dfe3ff;max-width:520px}
+.goalbar .bar{flex:1;height:10px;background:#ffffff2a}
+.goalbar b{color:#fff;white-space:nowrap}.goalbar em{font-style:normal;color:#ffd969;white-space:nowrap}
+.pc.dn{opacity:.75}
+.okc{font-size:13px;font-weight:600;color:var(--ok)}
+.rf{display:inline-block;font:600 11px/1 Inter,sans-serif;padding:3px 6px;border-radius:6px;border:1.5px dashed var(--mut);color:var(--mut);vertical-align:2px}
+.stn .rf,.stn .yh{margin-top:4px}
+.stn .yh{font:700 11px/1 Inter,sans-serif;padding:3px 6px;border-radius:6px;background:var(--ink);color:var(--bg)}
+.stn.fade .dot{outline:2px dashed var(--mut);outline-offset:3px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.day{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.day.today{border-color:var(--ink);border-width:2px}
+.day.rest{background:var(--panel)}
+.day ul{list-style:none;margin:2px 0;padding:0;display:grid;gap:3px}
+.day li{line-height:1.25}.day li.dn{text-decoration:line-through;color:var(--mut)}
+.warn{font-size:14px;border-left:4px solid var(--gold);background:var(--panel);padding:10px 14px;border-radius:0 10px 10px 0}
+.chk{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;align-items:start;cursor:pointer;font-size:15px}
+.chk input{width:20px;height:20px;margin-top:2px}
+.tutor{margin-top:2px}
+.exp.tut{border-color:var(--gre)}
+.vcard{text-align:left}
+.vw{font:800 clamp(28px,4vw,40px)/1.1 Sora,sans-serif}
+.blank{letter-spacing:.1em}
+.vsets{display:grid;gap:8px}
+.vset{border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+.vset summary{display:grid;grid-template-columns:80px minmax(0,1fr) 50px;gap:12px;align-items:center}
+.vset summary em{font-style:normal;font-size:13px;color:var(--mut);text-align:right}
+.vset .bar{height:8px}
+.vlist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
+.vlist li{display:grid;grid-template-columns:12px 150px minmax(0,1fr) 80px;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--line)}
+.vlist em{font-style:normal;color:var(--mut);text-align:right}
+.vst{width:10px;height:10px;border-radius:50%;background:var(--line);align-self:center}
+.vst.lrn{background:var(--s2)}.vst.known{background:var(--s1)}.vst.mast{background:var(--gold)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--panel)}
+.tile span{display:block;font-size:13px;color:var(--mut)}
+.tile strong{font:700 24px/1.2 Sora,sans-serif;display:block;margin-top:4px}
+.tile em{font-style:normal;font-size:13px;color:var(--mut)}
+.key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+@media(max-width:860px){.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:600px){.week{grid-template-columns:repeat(2,minmax(0,1fr))}.vlist li{grid-template-columns:12px minmax(0,1fr) auto}.vlist li .muted{grid-column:2/-1;grid-row:2}}
 </style>
 </head>
 <body>
-<header class="top band"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 27 12 9l6 10 4-6 8 14Z" fill="#fff"/><path d="m12 9 3 5-3-1-2 2Z" fill="#f2b600"/></svg>Ascent</div><span class="sync" id="sync">Saved on this device</span><button class="btn ghost sm" id="navHome" hidden>Map</button><button class="btn ghost sm" id="navGuide" hidden>Exam guide</button><button class="btn ghost sm" id="navSet" hidden>Settings</button></header>
+<header class="top band"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 27 12 9l6 10 4-6 8 14Z" fill="#fff"/><path d="m12 9 3 5-3-1-2 2Z" fill="#f2b600"/></svg>Ascent</div><span class="sync" id="sync">Saved on this device</span><button class="btn ghost sm" id="navHome" hidden>Map</button><button class="btn ghost sm" id="navVocab" hidden>Vocabulary</button><button class="btn ghost sm" id="navReport" hidden>Progress</button><button class="btn ghost sm" id="navGuide" hidden>Exam guide</button><button class="btn ghost sm" id="navSet" hidden>Settings</button></header>
 <main id="main"><section class="band"><div class="wrap"><h1>Loading your route…</h1></div></section></main>
 <script src="bank.js"></script>
+<script src="vocab.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
