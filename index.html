@@ -251,10 +251,29 @@ table.dt,table.gt{border-collapse:collapse;width:100%;font-size:15px}
 .key{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 @media(max-width:860px){.week{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:600px){.week{grid-template-columns:repeat(2,minmax(0,1fr))}.vlist li{grid-template-columns:12px minmax(0,1fr) auto}.vlist li .muted{grid-column:2/-1;grid-row:2}}
+.top .btn.home{background:#fff;color:var(--hero);border-color:#fff;font-weight:700;min-height:40px;padding:0 16px}
+.top .btn.home svg{width:18px;height:18px}
+.mapwrap.withv{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:22px;align-items:start}
+.vpan{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;background:var(--panel);position:sticky;top:12px}
+.vph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.wod{background:var(--bg);border:2px solid var(--gold);border-radius:12px;padding:12px;display:grid;gap:2px}
+.wod .wl{font:700 11px/1 Inter,sans-serif;letter-spacing:.02em;color:#8a6500;background:color-mix(in srgb,var(--gold) 25%,transparent);justify-self:start;padding:4px 7px;border-radius:6px;margin-bottom:4px}
+.wod .w2{font:800 24px/1.1 Sora,sans-serif}
+.wod p{margin:4px 0 0;font-size:14px}.wod .ex{font-size:13px;color:var(--mut);font-style:italic}
+.wod.done{border-color:var(--ok)}
+.tw{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:5px}
+.tw li{font-size:13px;padding:3px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--line)}
+.tw li b{font-weight:600}.tw li.new{border-color:color-mix(in srgb,var(--gre) 45%,transparent)}.tw li.due{border-style:dashed}.tw li.done{opacity:.6}.tw li.done b{text-decoration:line-through}
+.linkb{background:none;border:0;color:var(--gre);font-weight:600;cursor:pointer;padding:4px 0;text-align:left;font-size:14px;text-decoration:underline}
+.backrow{margin-bottom:-6px}
+.savebar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px;z-index:2}
+.saved{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid var(--ok);background:var(--panel);padding:10px 14px;border-radius:0 10px 10px 0;font-weight:600}
+.unsaved{border-left:4px solid var(--gold);background:var(--panel);padding:12px 14px;border-radius:0 10px 10px 0;display:grid;gap:8px}
+@media(max-width:1000px){.mapwrap.withv{grid-template-columns:1fr}.vpan{position:static;order:-1}}
 </style>
 </head>
 <body>
-<header class="top band"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 27 12 9l6 10 4-6 8 14Z" fill="#fff"/><path d="m12 9 3 5-3-1-2 2Z" fill="#f2b600"/></svg>Ascent</div><span class="sync" id="sync">Saved on this device</span><button class="btn ghost sm" id="navHome" hidden>Map</button><button class="btn ghost sm" id="navVocab" hidden>Vocabulary</button><button class="btn ghost sm" id="navReport" hidden>Progress</button><button class="btn ghost sm" id="navGuide" hidden>Exam guide</button><button class="btn ghost sm" id="navSet" hidden>Settings</button></header>
+<header class="top band"><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 27 12 9l6 10 4-6 8 14Z" fill="#fff"/><path d="m12 9 3 5-3-1-2 2Z" fill="#f2b600"/></svg>Ascent</div><span class="sync" id="sync">Saved on this device</span><button class="btn sm home" id="navHome" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3Z" fill="currentColor"/></svg>My map</button><button class="btn ghost sm" id="navReport" hidden>Progress</button><button class="btn ghost sm" id="navGuide" hidden>Exam guide</button><button class="btn ghost sm" id="navSet" hidden>Settings</button></header>
 <main id="main"><section class="band"><div class="wrap"><h1>Loading your route…</h1></div></section></main>
 <script src="bank.js"></script>
 <script src="vocab.js"></script>

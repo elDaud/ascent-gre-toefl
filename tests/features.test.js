@@ -21,15 +21,20 @@ test("FT-01 vocabulary list: 200 unique words, each example contains its word", 
   });
 });
 
-test("FT-02 GRE home shows a vocabulary card and nav; TOEFL does not", async () => {
+test("FT-02 GRE map has a vocabulary side panel with the word of the day; no separate tab; TOEFL has none", async () => {
   await withApp({ state: placedState("GRE", 50), now: NOW }, async a => {
-    assert.ok(await a.page.isVisible("#navVocab"));
-    assert.ok(await a.page.isVisible("[data-voc]"));
+    assert.equal(await a.page.locator("#navVocab").count(), 0);
+    assert.ok(await a.page.isVisible(".mapwrap .vpan [data-voc]"));
+    assert.match(await a.page.innerText(".vpan"), /Word of the day/);
+    assert.match(await a.page.innerText(".vpan"), /Study 10 words/);
+    assert.equal(await a.page.locator(".plan [data-voc]").count(), 0, "no separate vocabulary card in the plan");
+    // the route keeps its stations inside its own box next to the panel
+    const r = await ev(a, () => { const R = document.querySelector("#route").getBoundingClientRect(), P = document.querySelector(".vpan").getBoundingClientRect(); return { overlap: R.right > P.left && R.left < P.right && R.top < P.bottom && P.top < R.bottom }; });
+    assert.equal(r.overlap, false);
     await clean(a);
   });
   await withApp({ state: placedState("TOEFL", 50), now: NOW }, async a => {
-    assert.ok(!(await a.page.isVisible("#navVocab")));
-    assert.equal(await a.page.locator("[data-voc]").count(), 0);
+    assert.equal(await a.page.locator(".vpan").count(), 0);
   });
 });
 
@@ -94,7 +99,7 @@ test("FT-05 missing a Sentence Equivalence item flags its vocabulary words for t
 
 test("FT-06 vocabulary page lists all sets and opens from the nav", async () => {
   await withApp({ state: placedState("GRE", 50), now: NOW }, async a => {
-    await a.page.click("#navVocab");
+    await a.page.click("#vAll");
     assert.equal(await a.page.locator(".vset").count(), 10);
     assert.match(await a.page.textContent("#main h1"), /You know 0 of 200 words/);
     await clean(a);
@@ -293,8 +298,47 @@ test("FT-21 new fields survive save and are cleaned when malformed", async () =>
     const r = await ev(a, () => window.__t.S);
     assert.deepEqual(r.prefs, { decay: true, live: false, mins: 240, days: [2], newW: 0 });
     assert.deepEqual(r.tm, { "2026-12-01": 120 });
-    assert.deepEqual(r.vc.abate, { b: 5, due: "", r: 2, n: 3, l: "" });
+    assert.deepEqual(r.vc.abate, { b: 5, due: "", r: 2, n: 3, l: "", seen: "" });
     assert.deepEqual(r.acc, {});
     await clean(a);
+  });
+});
+
+// ---------- settings: getting back to the map ----------
+test("FT-22 settings: save shows a 'Go to my map' button; 'Save and go to my map' saves and leaves", async () => {
+  await withApp({ state: placedState("GRE", 50), now: NOW }, async a => {
+    assert.match(await a.page.innerText("#navHome"), /My map/);
+    await a.page.click("#navSet");
+    await a.page.selectOption("#fMin", "45");
+    await a.page.click('#setF button[type="submit"]');
+    assert.ok(await a.page.isVisible("#goMap"));
+    await a.page.click("#goMap");
+    assert.equal(await ev(a, () => window.__t.view), "home");
+    await a.page.click("#navSet");
+    await a.page.selectOption("#fMin", "60");
+    await a.page.click("#saveGo");
+    assert.equal(await ev(a, () => window.__t.view), "home");
+    assert.equal(await ev(a, () => window.__t.S.prefs.mins), 60);
+  });
+});
+
+test("FT-23 settings: leaving with unsaved changes asks on the page; discard keeps the old value", async () => {
+  await withApp({ state: placedState("GRE", 50), now: NOW }, async a => {
+    await a.page.click("#navSet");
+    await a.page.selectOption("#fMin", "90");
+    await a.page.click("#navHome");
+    assert.ok(await a.page.isVisible("#unsaved"));
+    assert.equal(await ev(a, () => window.__t.view), "set");
+    await a.page.click("#usDrop");
+    assert.equal(await ev(a, () => window.__t.view), "home");
+    assert.equal(await ev(a, () => window.__t.S.prefs.mins), 30);
+    await a.page.click("#navSet");
+    await a.page.selectOption("#fMin", "90");
+    await a.page.click("#setBack");
+    await a.page.click("#usSave");
+    assert.equal(await ev(a, () => window.__t.view), "home");
+    assert.equal(await ev(a, () => window.__t.S.prefs.mins), 90);
+    await a.page.click("#navSet"); await a.page.click("#setBack");
+    assert.equal(await ev(a, () => window.__t.view), "home", "no prompt without changes");
   });
 });

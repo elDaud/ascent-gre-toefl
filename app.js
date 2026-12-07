@@ -215,7 +215,7 @@ function cleanExtra(o, m, day, num, obj, arr){
   Object.keys(m).forEach(k => { if(!lp[k]) lp[k] = today(); });   // start the decay clock for stations practiced before it existed
   Object.entries(obj(o.tm)).filter(([d,v])=>day(d)&&isFinite(+v)&&+v>0).sort().slice(-180).forEach(([d,v]) => { tm[d] = Math.round(+v); });
   Object.entries(obj(o.acc)).forEach(([k,v]) => { if(SKM[k] && Array.isArray(v) && v.length===3) acc[k] = v.map(p=>Array.isArray(p)&&p.length===2 ? [Math.max(0,+p[0]||0), Math.max(0,+p[1]||0)] : [0,0]); });
-  Object.entries(obj(o.vc)).forEach(([w,c]) => { if(c && typeof c==="object") vc[w] = {b: Math.round(num(c.b,0,5,0)), due: day(c.due), r: Math.max(0,+c.r||0), n: Math.max(0,+c.n||0), l: day(c.l)}; });
+  Object.entries(obj(o.vc)).forEach(([w,c]) => { if(c && typeof c==="object") vc[w] = {b: Math.round(num(c.b,0,5,0)), due: day(c.due), r: Math.max(0,+c.r||0), n: Math.max(0,+c.n||0), l: day(c.l), seen: day(c.seen)}; });
   return {prefs, lp, tm, acc, vc, vq: {d: day(vq.d), n: Math.max(0,+vq.n||0), nw: Math.max(0,+vq.nw||0)}, vf: arr(o.vf).filter(x=>typeof x==="string").slice(-60)};
 }
 function migrate(o){
@@ -370,16 +370,14 @@ function route(v){
   $("#navGuide").hidden = !S.track || v==="guide";
   $("#navSet").hidden = !placed || v==="set";
   $("#navReport").hidden = !placed || v==="report";
-  $("#navVocab").hidden = !placed || T()!=="GRE" || v==="vocab";
   window.scrollTo(0,0);
   document.onkeydown = null;
   ({home:vHome, onb:vOnb, set:vSet, track:vTrack, guide:vGuide, report:vReport, vocab:vVocab})[v]();
 }
-$("#navHome").onclick = () => route("home");
+$("#navHome").onclick = () => leaveSettings(() => route("home"));
 $("#navSet").onclick = () => route("set");
-$("#navGuide").onclick = () => route("guide");
-$("#navReport").onclick = () => route("report");
-$("#navVocab").onclick = () => route("vocab");
+$("#navGuide").onclick = () => leaveSettings(() => route("guide"));
+$("#navReport").onclick = () => leaveSettings(() => route("report"));
 
 // ---------- track choice ----------
 function vTrack(){
@@ -432,7 +430,9 @@ function vOnb(){
 }
 function vSet(){
   const other = T()==="GRE"?"TOEFL":"GRE";
-  main.innerHTML = `<section class="band"><form class="form" id="setF"><h1>Settings</h1>
+  setDirty = false;
+  main.innerHTML = `<section class="band"><form class="form" id="setF"><div class="backrow"><button class="btn ghost" type="button" id="setBack">← Back to my map</button></div><h1>Settings</h1>
+   <div class="unsaved" id="unsaved" role="alert" hidden><b>You have unsaved changes.</b><div class="acts"><button class="btn sm" type="button" id="usSave">Save and continue</button><button class="btn ghost sm" type="button" id="usDrop">Discard changes</button></div></div>
    <fieldset class="fs"><legend>Track</legend><p style="margin:0">You're on the <b>${T()}</b> track. ${S.placed[other]?`Your ${other} progress is saved.`:`Switching to ${other} starts with its placement test.`}</p><div class="acts"><button class="btn ghost" type="button" id="sw">Switch to ${other}</button></div></fieldset>
    ${goalsForm()}
    <fieldset class="fs"><legend>Learning map</legend>
@@ -440,13 +440,18 @@ function vSet(){
     <label class="chk"><input type="checkbox" id="fLive" ${S.prefs.live?"checked":""}><span><b>Live map</b><br><span class="small muted">Reorder the map after every session: mastered stations move behind you and the rest follow your current gaps. Turn it off to keep the order set at placement.</span></span></label>
    </fieldset>
    ${T()==="GRE"?`<fieldset class="fs"><legend>Vocabulary</legend><label class="f" for="fNew" style="max-width:260px">New words per day<input type="number" id="fNew" min="0" max="40" step="1" value="${S.prefs.newW}"></label></fieldset>`:""}
-   <div class="acts"><button class="btn" type="submit">Save changes</button><span class="note" id="setMsg"></span></div>
+   <div class="savebar"><div class="acts"><button class="btn" type="button" id="saveGo">Save and go to my map</button><button class="btn ghost" type="submit">Save changes</button><button class="btn ghost" type="button" id="setCancel">Cancel</button></div><div id="setMsg" role="status"></div></div>
    <fieldset class="fs"><legend>Progress</legend>
     <div class="acts"><button class="btn ghost" type="button" id="rePl">Retake ${T()} placement test</button><button class="btn ghost" type="button" id="cpy">Copy progress as text</button></div>
     <label class="f" for="imp">Restore progress from text<textarea id="imp" placeholder="Paste text from Copy progress"></textarea></label>
     <div class="acts"><button class="btn ghost" type="button" id="impB">Restore</button><button class="btn ghost danger" type="button" id="rst">Reset all progress</button><span class="note" id="pMsg"></span></div>
    </fieldset></form></section>`;
-  $("#setF").onsubmit = e => { e.preventDefault(); readGoals(); buildRoute(); save(); $("#setMsg").textContent="Saved. Your map was redrawn."; };
+  $("#setF").onsubmit = e => { e.preventDefault(); saveSettings(); $("#unsaved").hidden = true; $("#setMsg").innerHTML = `<div class="saved"><span>✓ Saved. Your map was redrawn.</span><button class="btn sm" type="button" id="goMap">Go to my map</button></div>`; $("#goMap").onclick = () => route("home"); $("#goMap").focus(); };
+  $("#saveGo").onclick = () => { saveSettings(); route("home"); };
+  $("#setBack").onclick = () => leaveSettings(() => route("home"));
+  $("#setCancel").onclick = () => { setDirty = false; route("home"); };
+  $("#setF").addEventListener("input", e => { if(e.target.id!=="imp"){ setDirty = true; $("#setMsg").innerHTML = ""; } });
+  $("#setF").addEventListener("change", e => { if(e.target.id!=="imp") setDirty = true; });
   $("#sw").onclick = () => { S.track = other; save(); route(); };
   $("#rePl").onclick = () => startPlacement();
   $("#cpy").onclick = () => { const t=JSON.stringify(S); const p = navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(); p.then(()=>{$("#pMsg").textContent="Copied. Keep it somewhere safe.";},()=>{$("#imp").value=t;$("#pMsg").textContent="Copy was blocked, so the text is in the box above. Select and copy it.";}); };
@@ -474,7 +479,7 @@ let PL = null;
 function startPlacement(){
   const ss = TRACK[T()];
   PL = {ss, si:0, k:0, d:2, th:50, adj:{}, used:new Set()};
-  view = "place"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true; $("#navVocab").hidden = true;
+  view = "place"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true;
   plNext();
 }
 function plNext(){
@@ -532,9 +537,9 @@ function vHome(){
      <div class="chips">${chips}</div></div></div></section>
    <section class="band"><div class="wrap"><div class="h2row"><div><h2>Your learning map</h2><p class="muted small" style="margin:4px 0 0">One station for each official ${T()} question type, ${S.prefs.live?"reordered after every session by your current gaps (mastered stations move behind you)":"ordered by your gaps at placement"} and paced over ${wl.w} week${wl.w>1?"s":""}. Tap a station to practice it.</p></div>
      <div class="legend"><span><i style="background:${g?"var(--gre)":"var(--toe)"}"></i>${T()}</span><span><i style="background:var(--gold)"></i>Mastered (85%+)</span><span><i style="background:none;border:2px solid var(--ink)"></i>Up next</span>${S.prefs.decay?`<span><i style="background:none;border:2px dashed var(--mut)"></i>Needs a refresh</span>`:""}</div></div>
-     <div class="route" id="route"></div></div></section>
-   <section class="band" style="padding-top:0"><div class="wrap"><div class="h2row"><div><h2>Today's plan</h2><p class="muted small" style="margin:4px 0 0">${td.rest?`Today is a rest day in your plan. Here's what to do if you want to study anyway.`:`About ${td.items.reduce((a,x)=>a+x.min,0)} minutes, built from your ${S.prefs.mins}-minute daily goal.`}</p></div><button class="btn ghost sm" id="toRep">Progress report</button></div>
-     <div class="plan">${(td.rest ? p3.map(k=>({kind:"st",k,min:MINS[k.split(".")[1]]})) : td.items).map((x,i)=>planCard(x,i,g)).join("")}</div>
+     <div class="mapwrap ${g?"withv":""}"><div class="route" id="route"></div>${g?vocabPanel():""}</div></div></section>
+   <section class="band" style="padding-top:0"><div class="wrap"><div class="h2row"><div><h2>Today's plan</h2><p class="muted small" style="margin:4px 0 0">${td.rest?`Today is a rest day in your plan. Here's what to do if you want to study anyway.`:`About ${td.items.reduce((a,x)=>a+x.min,0)} minutes, built from your ${S.prefs.mins}-minute daily goal${g&&td.items.some(x=>x.kind==="vocab")?`, including ${VOC_MIN} minutes of vocabulary (the panel beside your map)`:""}.`}</p></div><button class="btn ghost sm" id="toRep">Progress report</button></div>
+     <div class="plan">${(td.rest ? p3.map(k=>({kind:"st",k,min:MINS[k.split(".")[1]]})) : td.items.filter(x=>x.kind!=="vocab")).map((x,i)=>planCard(x,i,g)).join("")}</div>
      <h3 style="margin:26px 0 10px">Your next 7 days</h3>
      <div class="week">${cal.map((c,i)=>`<div class="day ${c.rest?"rest":""} ${i===0?"today":""}"><b>${i===0?"Today":DOW[parseDay(c.d).getDay()]}</b><span class="small muted">${esc(fmtDay(c.d))}</span>${c.rest?`<span class="small muted">Rest</span>`:`<ul>${c.items.map(x=>`<li class="${i===0&&calDone(x)?"dn":""}">${esc(x.kind==="vocab"?"Vocabulary":x.kind==="drill"?"Timed "+SIM[x.sid].label.toLowerCase():nodeName(x.k))}</li>`).join("")}</ul><span class="small muted">${c.items.reduce((a,x)=>a+x.min,0)} min</span>`}</div>`).join("")}</div>
      ${fit?`<p class="${fit.ok?"note":"warn"}" style="margin-top:12px">${fit.ok?`On track: closing your gaps needs about ${hrs(fit.need)} of practice, and your plan has about ${hrs(fit.have)} before test day.`:`Your plan may not fit: closing every gap needs about ${hrs(fit.need)} of practice, but your plan has about ${hrs(fit.have)} before test day. Add study days or minutes, or adjust your targets, in Settings.`}</p>`:`<p class="note" style="margin-top:12px">Set a test date in Settings to check whether your plan fits before test day.</p>`}
@@ -549,9 +554,41 @@ function vHome(){
   main.querySelectorAll("[data-go]").forEach(b => b.onclick = () => startSession(b.dataset.go));
   main.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => startSim(b.dataset.sim));
   main.querySelectorAll("[data-voc]").forEach(b => b.onclick = () => startVocab());
+  if($("#vAll")) $("#vAll").onclick = () => route("vocab");
   $("#toRep").onclick = () => route("report");
   drawRoute(); drawHist();
 }
+// today's words: new ones first (the first is the word of the day), then reviews that are due, then words already done today
+function todaysWords(){
+  const nw = vNewOrder().slice(0, vNewLeft()).map(w=>({w, st:"new"}));
+  const due = vDue().map(w=>({w, st:"due"}));
+  const done = Object.keys(S.vc).filter(w=>VBY[w] && !vDue().includes(w) && (S.vc[w].l===today() || S.vc[w].seen===today())).map(w=>({w, st:"done"}));
+  return [...nw, ...due, ...done];
+}
+// compact vocabulary panel beside the learning map (GRE)
+function vocabPanel(){
+  const tw = todaysWords(), todo = tw.filter(x=>x.st!=="done"), N = VW().length, k = vKnown();
+  const f = todo[0] ? VBY[todo[0].w] : null, rest = tw.slice(f?1:0);
+  return `<aside class="vpan" aria-label="Today's vocabulary">
+    <div class="vph"><b>Today's words</b><span class="small muted">${k} of ${N} known</span></div>
+    <div class="bar" style="--c:var(--gold);height:6px"><i style="width:${k/N*100}%"></i></div>
+    ${f?`<div class="wod"><span class="wl">${todo[0].st==="new"?"Word of the day":"Review first"}</span><b class="w2">${esc(f.w)}</b><span class="small muted">${esc(f.p)}</span><p>${esc(f.d)}</p><p class="ex">“${esc(f.x)}”</p></div>`:`<div class="wod done"><b>All caught up ✓</b><p class="small">You've finished today's words. New ones arrive tomorrow.</p></div>`}
+    ${rest.length?`<ul class="tw">${rest.slice(0,8).map(x=>`<li class="${x.st}" title="${x.st==="new"?"New today":x.st==="due"?"Due for review":"Done today"}"><b>${esc(x.w)}</b></li>`).join("")}</ul>${rest.length>8?`<p class="small muted" style="margin:0">+ ${rest.length-8} more today</p>`:""}<p class="small muted" style="margin:0">Solid outline: new · dashed: review</p>`:""}
+    ${todo.length?`<button class="btn sm" data-voc="1">Study ${todo.length} word${todo.length>1?"s":""}</button>`:`<button class="btn sm ghost" data-voc="1">Practice anyway</button>`}
+    <button class="linkb" type="button" id="vAll">See all ${N} words</button>
+  </aside>`;
+}
+// leaving Settings with unsaved changes asks first, on the page (the frame blocks confirm dialogs)
+let setDirty = false;
+function leaveSettings(go){
+  if(view!=="set" || !setDirty) return go();
+  const b = $("#unsaved"); if(!b) return go();
+  b.hidden = false; b.scrollIntoView({block:"nearest"});
+  $("#usSave").onclick = () => { if(saveSettings()) go(); };
+  $("#usDrop").onclick = () => { setDirty = false; go(); };
+  $("#usSave").focus();
+}
+function saveSettings(){ readGoals(); buildRoute(); save(); setDirty = false; return true; }
 // one card of today's plan: a station, the vocabulary review or a timed drill
 function planCard(x, i, g){
   const dn = calDone(x), chk = dn ? `<span class="okc">✓ Done today</span>` : "";
@@ -617,7 +654,7 @@ function startSession(k){
   const n = k.split(".")[1];
   const q = queueFor(k, SESSN[n]||5, dFor(nm(k)));
   SE = {k, q, i:0, sc:[], m0:nm(k)};
-  view = "sess"; $("#navHome").hidden = false; $("#navSet").hidden = true; $("#navGuide").hidden = false; $("#navReport").hidden = true; $("#navVocab").hidden = true;
+  view = "sess"; $("#navHome").hidden = false; $("#navSet").hidden = true; $("#navGuide").hidden = false; $("#navReport").hidden = true;
   seNext();
 }
 function seNext(){
@@ -660,7 +697,7 @@ function startSim(sid){
   const cfg = SIM[sid], q = [];
   cfg.plan.forEach(([k,n]) => { const d = dFor(nm(k)); const items = queueFor(k, n, d); q.push(...items.map(it=>({it,k}))); });
   SM = {sid, q, i:0, res:[], end: Date.now()+cfg.min*60000, over:false};
-  view = "sim"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true; $("#navVocab").hidden = true;
+  view = "sim"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true;
   clearInterval(simTimer);
   simTimer = setInterval(()=>{ const left = SM.end-Date.now(), el=$("#clock"); if(el) el.textContent = left>0 ? `${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")} left` : "Time's up"; if(left<=0 && !SM.over){ keepOpen(); SM.over=true; SM.timeUp=true; clearInterval(simTimer); smFinish(); } }, 500);
   smNext();
@@ -1058,7 +1095,7 @@ function startVocab(){
   const q = [...due];
   fresh.forEach((w,i) => { const at = Math.min(q.length, i*2); q.splice(at, 0, {w, kind:"new"}); });
   VS = {q, i:0, right:0, total:0, retried:new Set(), learned:0};
-  view = "voc"; $("#navHome").hidden = false; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true; $("#navVocab").hidden = true;
+  view = "voc"; $("#navHome").hidden = false; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true;
   if(!q.length) return vocDone(true);
   vocNext();
 }
@@ -1094,7 +1131,7 @@ function vocNext(){
     addTime((Date.now()-t0)/1000, 60);
     const ok = i===a, c = S.vc[v.w] || (S.vc[v.w] = {b:0, due:"", r:0, n:0, l:today()});
     main.querySelectorAll(".opt").forEach(x=>{ const j=+x.dataset.o; if(j===a) x.classList.add("right"); else if(j===i) x.classList.add("wrong"); x.disabled = true; });
-    c.n++; VS.total++; vBump(); S.vq.n++;
+    c.n++; c.seen = today(); VS.total++; vBump(); S.vq.n++;
     if(ok){ c.r++; VS.right++; c.b = cur.check ? 3 : Math.min(5, c.b+1); c.due = addDays(today(), VINT[c.b]); }
     else { c.b = 1; c.due = addDays(today(), 1); if(!VS.retried.has(v.w)){ VS.retried.add(v.w); VS.q.push({w:v.w, kind:"ctx"}); } }
     save();
@@ -1123,7 +1160,9 @@ function vVocab(){
    <div class="acts" style="margin-top:14px"><button class="btn" id="vGo" style="background:#fff;color:var(--hero)">${vDue().length?`Review ${vDue().length} due word${vDue().length>1?"s":""}`:"Start today's words"}${vNewLeft()?` + ${vNewLeft()} new`:""}</button></div></div>
    <div class="chips"><div class="chip"><span>Known</span><strong>${k}</strong></div><div class="chip"><span>Learning</span><strong>${l}</strong></div><div class="chip"><span>Due today</span><strong>${vDue().length}</strong></div></div></div></section>
    <section class="band"><div class="wrap"><h2 style="margin-bottom:14px">Word sets</h2><div class="vsets">${sets.map(s=>{const ws=VW().filter(v=>v.set===s), kn=ws.filter(v=>S.vc[v.w]&&S.vc[v.w].b>=3).length;return `<details class="vset"><summary><span>Set ${s}</span><span class="bar"><i style="width:${kn/ws.length*100}%;--c:var(--gre)"></i></span><em>${kn}/${ws.length}</em></summary><ul class="vlist">${ws.map(v=>{const [c,lbl]=st(v.w);return `<li><span class="vst ${c}" title="${lbl}"></span><b>${esc(v.w)}</b><span class="muted small">${esc(v.p)} · ${esc(v.d)}</span><em class="small">${lbl}</em></li>`;}).join("")}</ul></details>`;}).join("")}</div>
-   <p class="note" style="margin-top:14px">All definitions and example sentences are original, written for Ascent. You can change how many new words you get each day in Settings.</p></div></section>`;
+   <p class="note" style="margin-top:14px">All definitions and example sentences are original, written for Ascent. You can change how many new words you get each day in Settings.</p>
+   <div class="acts" style="margin-top:16px"><button class="btn" id="vBack">Back to my map</button></div></div></section>`;
+  $("#vBack").onclick = () => route("home");
   $("#vGo").onclick = startVocab;
 }
 
