@@ -53,11 +53,15 @@ test("a reload resumes an unfinished placement, practice session or timed drill 
     while (await ev(a, () => window.__t.SE.i < window.__t.SE.q.length)) await answer(a, true);
     await a.page.waitForSelector("#again");
     assert.equal(await saved(a), null);
-    // leaving a session for another page abandons it
+    // leaving a session for another page asks first, then abandons it: its answers stop counting
+    const m0 = await ev(a, () => window.__t.nm("gv.tc"));
     await ev(a, () => window.__t.startSession("gv.tc")); await answer(a, true);
     assert.equal((await saved(a)).kind, "se");
     await a.page.click("#navHome");
+    assert.match(await a.page.innerText("#leaveS"), /Leave this session\?/);
+    await a.page.click("#lsGo");
     assert.equal(await saved(a), null);
+    assert.equal(await ev(a, () => window.__t.S.m["gv.tc"]), m0);
     await clean(a);
   } finally { await a.close(); }
 
