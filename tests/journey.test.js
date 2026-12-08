@@ -13,8 +13,8 @@ test("a new TOEFL student goes from the exam picker through placement, the map, 
   await runPlacement(a, "good");
   await clean(a, "placement results");
   await a.page.click("#toMap");
-  assert.match(await a.page.textContent("h1"), /TOEFL prep is at Level/);
-  assert.equal(await a.page.locator("#route .stn").count(), 12);
+  assert.match(await a.page.textContent("h1"), /TOEFL prep is \d+% of the way to your targets/);
+  assert.equal(await a.page.locator("#route .stn, #mastered [data-go]").count(), 12, "every station is on the map or in the mastered list");
   await clean(a, "home");
   await a.page.click(".plan [data-go] >> nth=0");
   assert.equal(await ev(a, () => window.__t.view), "sess");

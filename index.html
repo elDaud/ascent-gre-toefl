@@ -207,8 +207,12 @@ table.dt,table.gt{border-collapse:collapse;width:100%;font-size:15px}
 .rev .small{padding:8px 0 0 22px}
 .dotx{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none}.dotx.ok{background:var(--ok)}.dotx.no{background:var(--bad)}.dotx.pt{background:var(--gold)}
 @media(max-width:860px){.card.split{grid-template-columns:1fr}.two{grid-template-columns:1fr}.intro{grid-template-columns:1fr}}
-@media(max-width:600px){.hero .wrap{grid-template-columns:1fr}.ring{width:120px;height:120px}.ring b{font-size:28px}.lvrow{grid-template-columns:minmax(0,1fr) auto}.lvrow .bar{grid-column:1/-1;grid-row:2}.qc{grid-template-columns:1fr}}
+@media(max-width:600px){.hero .wrap{grid-template-columns:1fr}.ring{width:120px;height:120px}.ring b{font-size:28px}.lvrow{grid-template-columns:minmax(0,1fr);gap:6px}.lvrow .bar{grid-column:auto;grid-row:auto}.lvrow b{white-space:normal}.qc{grid-template-columns:1fr}}
 /* study plan, decay, vocabulary, report */
+.trksw{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.trksw button{font:600 13px/1 Inter,sans-serif;padding:8px 12px;border-radius:999px;border:1px solid #ffffff55;background:transparent;color:inherit;cursor:pointer}.trksw button[aria-pressed="true"]{background:#fff;color:#141a2e}
+.week .ex{font:700 10px/1 Inter,sans-serif;padding:2px 4px;border-radius:4px;color:#fff;background:var(--gre)}.week .ex.TOEFL{background:var(--toe)}
+.trk.both .tag{margin-right:4px}
+.mastered{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}.mastered summary{cursor:pointer;font-weight:600}.mastered .chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mastered .chips2 button{font:500 13px/1.2 Inter,sans-serif;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:inherit;cursor:pointer}
 :root{--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05)}
 .top{flex-wrap:wrap}
 .goalbar{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;color:#dfe3ff;max-width:520px}

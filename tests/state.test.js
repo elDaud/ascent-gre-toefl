@@ -1,33 +1,93 @@
 // Saving and restoring progress: reloads, broken or old saved data, copy/restore, reset, switching exams, goals.
 const test = require("node:test");
 const assert = require("node:assert");
-const { withApp, openApp, reboot, closeBrowser, placedState, bothPlaced, ev, clean, KEY } = require("./helpers/harness");
+const { withApp, openApp, reboot, closeBrowser, placedState, bothPlaced, ev, clean, answer, KEY } = require("./helpers/harness");
 test.after(closeBrowser);
 
 const NOW = "2026-12-04T10:00:00";
 const h1 = a => a.page.textContent("#main h1");
 async function restore(a, text) { await a.page.click("#navSet"); await a.page.fill("#imp", text); await a.page.click("#impB"); }
 
-test("progress and name survive a reload; reloading mid-placement goes back to onboarding, not a half-placed map", async () => {
-  let a = await openApp({ state: placedState("GRE", 40) });
+test("progress and name survive a reload", async () => {
+  const a0 = await openApp({ state: placedState("GRE", 40) });
+  await a0.page.click("#navSet"); await a0.page.fill("#fName", "Mia"); await a0.page.click("#saveGo");
+  await ev(a0, () => { window.__t.S.m["gv.tc"] = 77; window.__t.save(); });
+  const a = await reboot(a0);
   try {
-    await a.page.click("#navSet"); await a.page.fill("#fName", "Mia"); await a.page.click("#saveGo");
-    await ev(a, () => { window.__t.S.m["gv.tc"] = 77; window.__t.save(); });
-    a = await reboot(a);
     assert.equal(await ev(a, () => window.__t.view), "home");
     assert.match(await h1(a), /^Mia, your GRE prep/);
     assert.equal(await ev(a, () => window.__t.S.m["gv.tc"]), 77);
     await clean(a);
   } finally { await a.close(); }
+});
 
-  a = await openApp({});
+test("a reload resumes an unfinished placement, practice session or timed drill where it stopped; finishing, discarding or leaving clears it", async () => {
+  const saved = a => ev(a, k => JSON.parse(localStorage.getItem(k)).ip, KEY);
+  // placement: 3 answers in, reload, continue at question 4; "Start the placement over" really starts over
+  let a = await openApp({});
   try {
     await a.page.click('.trk[data-t="GRE"]'); await a.page.click("#startPl");
     for (let i = 0; i < 3; i++) await a.page.click("#idk");
     a = await reboot(a);
-    assert.equal(await ev(a, () => window.__t.view), "onb");
-    assert.equal(await ev(a, () => window.__t.S.placed.GRE), false);
+    assert.equal(await ev(a, () => window.__t.view), "resume");
+    assert.match(await a.page.innerText("#main"), /GRE placement test, at question 4 of 13/);
+    await a.page.click("#resGo");
+    assert.deepEqual(await ev(a, () => [window.__t.view, window.__t.PL.si, window.__t.PL.k]), ["place", 0, 3]);
+    assert.match(await a.page.innerText(".meter"), /3 of 13/);
+    a = await reboot(a);
+    await a.page.click("#resNo");
+    assert.deepEqual(await ev(a, () => [window.__t.view, window.__t.PL.k]), ["place", 0]);
+    await clean(a);
   } finally { await a.close(); }
+
+  // practice: 2 answers in, reload, continue at question 3 with mastery kept; finishing clears the saved copy
+  a = await openApp({ state: placedState("GRE", 50) });
+  try {
+    await ev(a, () => window.__t.startSession("gv.se"));
+    await answer(a, true); await answer(a, true);
+    const m = await ev(a, () => window.__t.S.m["gv.se"]);
+    a = await reboot(a);
+    assert.match(await a.page.innerText("#main"), /Sentence Equivalence, at question 3 of 5/);
+    await a.page.click("#resGo");
+    assert.deepEqual(await ev(a, () => [window.__t.view, window.__t.SE.i, window.__t.SE.sc.length, window.__t.S.m["gv.se"]]), ["sess", 2, 2, m]);
+    while (await ev(a, () => window.__t.SE.i < window.__t.SE.q.length)) await answer(a, true);
+    await a.page.waitForSelector("#again");
+    assert.equal(await saved(a), null);
+    // leaving a session for another page asks first, then abandons it: its answers stop counting
+    const m0 = await ev(a, () => window.__t.nm("gv.tc"));
+    await ev(a, () => window.__t.startSession("gv.tc")); await answer(a, true);
+    assert.equal((await saved(a)).kind, "se");
+    await a.page.click("#navHome");
+    assert.match(await a.page.innerText("#leaveS"), /Leave this session\?/);
+    await a.page.click("#lsGo");
+    assert.equal(await saved(a), null);
+    assert.equal(await ev(a, () => window.__t.S.m["gv.tc"]), m0);
+    await clean(a);
+  } finally { await a.close(); }
+
+  // timed drill: 2 items in, reload, continue at item 3 with no more than the time that was left
+  a = await openApp({ state: placedState("TOEFL", 50) });
+  try {
+    await ev(a, () => window.__t.startSim("tl"));
+    await answer(a, true); await answer(a, true);
+    a = await reboot(a);
+    assert.match(await a.page.innerText("#main"), /timed listening module, at item 3 of 12 with [0-8]:\d\d left/);
+    await a.page.click("#resGo");
+    const r = await ev(a, () => ({ view: window.__t.view, i: window.__t.SM.i, left: window.__t.SM.end - Date.now(), res: window.__t.SM.res.length }));
+    assert.deepEqual([r.view, r.i, r.res], ["sim", 2, 2]);
+    assert.ok(r.left > 0 && r.left <= 9 * 60000, String(r.left));
+    await a.page.click("#endS"); await a.page.waitForSelector("#map");
+    assert.equal(await saved(a), null);
+    await clean(a);
+  } finally { await a.close(); }
+
+  // a broken saved activity is dropped: the student lands on their map
+  const S = placedState("GRE", 50); S.ip = { kind: "se", track: "GRE", k: "zz.q", q: "x", i: 9 };
+  await withApp({ state: S }, async a => {
+    assert.equal(await ev(a, () => window.__t.view), "home");
+    assert.equal(await ev(a, () => window.__t.S.ip), null);
+    await clean(a);
+  });
 });
 
 test("garbage or partial saved data boots to a usable screen", async () => {
@@ -131,7 +191,7 @@ test("goal targets are clamped to the official scales and rounded; malformed sav
   S.acc = { zz: [[1, 1], [1, 1], [1, 1]] };
   await withApp({ state: S, now: NOW }, async a => {
     const r = await ev(a, () => window.__t.S);
-    assert.deepEqual(r.prefs, { decay: true, live: false, mins: 240, days: [2], newW: 0 });
+    assert.deepEqual(r.prefs, { decay: true, live: false, mins: 240, minsWE: null, days: [2], newW: 0 });
     assert.deepEqual(r.tm, { "2026-12-01": 120 });
     assert.deepEqual(r.vc.abate, { b: 5, due: "", r: 2, n: 3, l: "", seen: "" });
     assert.deepEqual(r.acc, {});

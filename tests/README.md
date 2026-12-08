@@ -13,12 +13,12 @@ node --test tests/scoring.test.js                          # one area
 | --- | --- |
 | `bank.test.js` | Every bank item is well formed and its answer key is valid; task formats match ETS (Listen and Repeat sets, Interview sets, Complete the Words, Build a Sentence); every generated GRE Quant question is answered correctly; practice and drill queues have their planned length |
 | `placement.test.js` | GRE and TOEFL placement: section lengths, adaptive difficulty, high and low results, skipping a section, the self-scored placement essay |
-| `learning-map.test.js` | Every station appears once, weakest first; the live map; today's next steps; pacing to the test date; layout on phone and desktop |
-| `mastery.test.js` | The mastery model and levels; practice on every station of both exams moves mastery the right way; decay; broken saved values; snapshots, streak and the progress report |
+| `learning-map.test.js` | Every station appears once, weakest first; mastered stations in their own list; today's next steps; pacing to the test date with no skipped weeks; layout on phone and desktop, including placement results and the report |
+| `mastery.test.js` | The mastery model and levels; practice on every station of both exams moves mastery the right way; a session under 60% never raises mastery; the home headline agrees with the sections; decay; broken saved values; snapshots, streak and the progress report |
 | `scoring.test.js` | Official scales (130–170, 0–6, 1–6 bands, CEFR); timed drill results and endings; unscored responses left out; Claude grade clamping; Listen and Repeat; numeric entry; answer rules per question type |
 | `vocab.test.js` | The 200-word list; the first session; spaced-repetition intervals; missed Verbal words moving to the front |
-| `daily-plan.test.js` | Study calendar budgets, rest days and the weekly drill; the daily goal; the fit check; plan settings |
-| `state.test.js` | Reloads, broken and old (v1) saves, copy and restore (including unsafe text), reset, switching exams, goal limits |
+| `daily-plan.test.js` | Study calendar budgets, rest days and the weekly drill (never in the first 3 days); the daily goal; the fit check; plan settings; one shared plan for both exams with a weekend goal |
+| `state.test.js` | Reloads, resuming an unfinished placement, session or drill, broken and old (v1) saves, copy and restore (including unsafe text), reset, switching exams, goal limits |
 | `journey.test.js` | A new student's full first visit; "Explain it another way"; listening audio rules |
 | `helpers/harness.js` | Opens the app and answers items. It serves a copy of `app.js` that exposes internals on `window.__t` and records the item on screen as `window.__mounted`; the shipped app is not changed. |
 

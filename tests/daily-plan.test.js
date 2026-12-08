@@ -1,11 +1,11 @@
 // Daily goal and study calendar: today's plan and the next 7 days built from the student's time budget and gaps.
 const test = require("node:test");
 const assert = require("node:assert");
-const { withApp, closeBrowser, placedState, ev, clean } = require("./helpers/harness");
+const { withApp, closeBrowser, placedState, bothPlaced, ev, clean } = require("./helpers/harness");
 test.after(closeBrowser);
 
 const NOW = "2026-12-07T10:00:00";   // a Monday
-const prefs = (mins, days, newW = 10) => ({ decay: true, live: true, mins, days, newW });
+const prefs = (mins, days, newW = 10, minsWE = null) => ({ decay: true, live: true, mins, minsWE, days, newW });
 const total = c => c.items.reduce((s, x) => s + x.min, 0);
 
 test("GRE, 30 minutes on weekdays: rest days are empty, study days fit the budget and start with vocabulary", async () => {
@@ -33,6 +33,7 @@ test("TOEFL, 60 minutes every day: more work, no vocabulary, and exactly one tim
     const drills = cal.flatMap(c => c.items.filter(x => x.kind === "drill"));
     assert.equal(drills.length, 1);
     assert.equal(drills[0].sid, "tl");
+    assert.ok(cal.findIndex(c => c.items.some(x => x.kind === "drill")) >= 3, "a new student's first 3 days have no timed drill");
     assert.ok(cal.every(c => total(c) <= 63 && !c.items.some(x => x.kind === "vocab")));
     assert.ok(cal.every(c => c.items.filter(x => x.kind === "st").length >= 2), "a 60-minute day plans several stations");
   });
@@ -78,5 +79,30 @@ test("settings save the daily goal, study days and new-word count, and the calen
     await a.page.click("#usDrop");
     assert.equal(await ev(a, () => window.__t.S.prefs.mins), 45);
     await clean(a);
+  });
+});
+
+test("both exams: one plan shares the daily goal (weekend goal on Sat and Sun), favors the nearer and weaker exam, and looks the same from either exam", async () => {
+  const S = bothPlaced(30, 60); S.both = true; S.prefs = prefs(45, [0, 1, 2, 3, 4, 5, 6], 10, 20);
+  S.dt = { GRE: "2027-01-15", TOEFL: "2027-06-01" };
+  await withApp({ state: S, now: NOW }, async a => {
+    const r = await ev(a, () => { const t = window.__t; const g = t.calAll(14); t.S.track = "TOEFL"; const f = t.calAll(14); t.S.track = "GRE"; return { g, f, share: t.shareGRE() }; });
+    assert.deepEqual(r.f, r.g, "the same combined plan from either exam");
+    assert.ok(r.share > 0.5, "the nearer, weaker GRE gets more time: " + r.share);
+    for (const c of r.g) {
+      const goal = [0, 6].includes(new Date(c.d + "T12:00").getDay()) ? 20 : 45;
+      assert.ok(total(c) <= goal, `${c.d}: ${total(c)} min for a ${goal}-minute day`);
+      if (goal === 45) assert.ok(c.items.some(x => x.k && x.k.startsWith("g")) && c.items.some(x => x.k && x.k.startsWith("t")), c.d + " has both exams");
+    }
+    assert.match(await a.page.innerText("#main"), /shared between GRE \(\d+ min\) and TOEFL \(\d+ min\)/);
+    assert.equal(await a.page.locator(".trksw button").count(), 2);
+    await clean(a);
+  });
+  // until the second placement is done, the one placed exam gets the whole goal and the student is offered the other placement
+  const S2 = placedState("GRE", 40); S2.both = true; S2.prefs = prefs(45, [0, 1, 2, 3, 4, 5, 6]);
+  await withApp({ state: S2, now: NOW }, async a => {
+    assert.ok((await ev(a, () => window.__t.calAll(1)[0].items.reduce((s, x) => s + x.min, 0))) > 35);
+    await a.page.click("#addOther button");
+    assert.match(await a.page.textContent("h1"), /placement test to find your level in each TOEFL section/);
   });
 });

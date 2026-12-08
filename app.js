@@ -186,7 +186,7 @@ function genQ(n, d){
 
 // ---------- state ----------
 const KEY = "ascent.gre-toefl.v1";
-const fresh = () => ({v:2,name:"",track:null,tg:{gv:160,gq:160,gw:4.5,tf:5},dt:{GRE:"",TOEFL:""},placed:{GRE:false,TOEFL:false},m:{},route:{GRE:[],TOEFL:[]},seen:[],hist:[],days:[],log:[],sims:[],u:0,prefs:{decay:true,live:true,mins:30,days:[0,1,2,3,4,5,6],newW:10},lp:{},tm:{},acc:{},vc:{},vq:{d:"",n:0,nw:0},vf:[]});
+const fresh = () => ({v:2,name:"",track:null,both:false,ip:null,tg:{gv:160,gq:160,gw:4.5,tf:5},dt:{GRE:"",TOEFL:""},placed:{GRE:false,TOEFL:false},m:{},route:{GRE:[],TOEFL:[]},seen:[],hist:[],days:[],log:[],sims:[],u:0,prefs:{decay:true,live:true,mins:30,minsWE:null,days:[0,1,2,3,4,5,6],newW:10},lp:{},tm:{},acc:{},vc:{},vq:{d:"",n:0,nw:0},vf:[]});
 // make any saved object safe to use: fill missing fields, drop bad values, turn targets into numbers
 function clean(o){
   const f = fresh(), obj = x => x && typeof x==="object" && !Array.isArray(x) ? x : {}, arr = x => Array.isArray(x) ? x : [];
@@ -197,7 +197,7 @@ function clean(o){
   const has = t => TRACK[t].some(id => Object.keys(m).some(k => k.startsWith(id+".")));
   const okK = k => typeof k==="string" && !!SKM[k.split(".")[0]] && SKM[k.split(".")[0]].nodes.some(n=>n[0]===k.split(".")[1]);
   return {...f, u: +o.u||0, name: typeof o.name==="string" ? o.name.slice(0,40) : "",
-    track: o.track==="GRE"||o.track==="TOEFL" ? o.track : null,
+    track: o.track==="GRE"||o.track==="TOEFL" ? o.track : null, both: o.both===true, ip: cleanIp(o.ip),
     tg: {gv:Math.round(num(tg.gv,130,170,f.tg.gv)), gq:Math.round(num(tg.gq,130,170,f.tg.gq)), gw:Math.round(num(tg.gw,0,6,f.tg.gw)*2)/2, tf:Math.round(num(tg.tf,1,6,f.tg.tf)*2)/2},
     dt: {GRE:day(dt.GRE), TOEFL:day(dt.TOEFL)}, placed: {GRE:!!pl.GRE && has("GRE"), TOEFL:!!pl.TOEFL && has("TOEFL")}, m,
     route: {GRE:arr(ro.GRE).filter(okK), TOEFL:arr(ro.TOEFL).filter(okK)},
@@ -209,7 +209,7 @@ function clean(o){
 function cleanExtra(o, m, day, num, obj, arr){
   const f = fresh(), pr = obj(o.prefs), lp = {}, tm = {}, acc = {}, vc = {}, vq = obj(o.vq);
   const dys = arr(pr.days).map(Number).filter(x=>Number.isInteger(x)&&x>=0&&x<=6);
-  const prefs = {decay: pr.decay==null ? true : !!pr.decay, live: pr.live==null ? true : !!pr.live, mins: Math.round(num(pr.mins,10,240,f.prefs.mins)),
+  const prefs = {decay: pr.decay==null ? true : !!pr.decay, live: pr.live==null ? true : !!pr.live, mins: Math.round(num(pr.mins,10,240,f.prefs.mins)), minsWE: pr.minsWE==null||pr.minsWE==="" ? null : Math.round(num(pr.minsWE,10,240,f.prefs.mins)),
     days: dys.length ? [...new Set(dys)].sort() : f.prefs.days, newW: Math.round(num(pr.newW,0,40,f.prefs.newW))};
   Object.entries(obj(o.lp)).forEach(([k,v]) => { if(m[k]!=null && day(v)) lp[k] = v; });
   Object.keys(m).forEach(k => { if(!lp[k]) lp[k] = today(); });   // start the decay clock for stations practiced before it existed
@@ -217,6 +217,19 @@ function cleanExtra(o, m, day, num, obj, arr){
   Object.entries(obj(o.acc)).forEach(([k,v]) => { if(SKM[k] && Array.isArray(v) && v.length===3) acc[k] = v.map(p=>Array.isArray(p)&&p.length===2 ? [Math.max(0,+p[0]||0), Math.max(0,+p[1]||0)] : [0,0]); });
   Object.entries(obj(o.vc)).forEach(([w,c]) => { if(c && typeof c==="object") vc[w] = {b: Math.round(num(c.b,0,5,0)), due: day(c.due), r: Math.max(0,+c.r||0), n: Math.max(0,+c.n||0), l: day(c.l), seen: day(c.seen)}; });
   return {prefs, lp, tm, acc, vc, vq: {d: day(vq.d), n: Math.max(0,+vq.n||0), nw: Math.max(0,+vq.nw||0)}, vf: arr(o.vf).filter(x=>typeof x==="string").slice(-60)};
+}
+// an activity left unfinished (placement, practice session or timed drill), kept so a reload can resume it
+function cleanIp(x){
+  if(!x || typeof x!=="object" || (x.track!=="GRE" && x.track!=="TOEFL")) return null;
+  const items = q => Array.isArray(q) && q.length && q.every(i=>i && typeof i==="object");
+  const int = (v,a,b) => Number.isInteger(v) && v>=a && v<=b;
+  if(x.kind==="pl" && Array.isArray(x.ss) && x.ss.length && x.ss.every(s=>TRACK[x.track].includes(s)) && int(x.si,0,x.ss.length-1) && int(x.k,0,10) && isFinite(+x.th) && int(x.d,1,3))
+    return {kind:"pl", track:x.track, ss:x.ss, si:x.si, k:x.k, d:x.d, th:clamp(+x.th,3,97), adj:x.adj && typeof x.adj==="object" ? x.adj : {}, used:Array.isArray(x.used) ? x.used.filter(i=>typeof i==="string") : []};
+  if(x.kind==="se" && typeof x.k==="string" && SKM[x.k.split(".")[0]] && SKM[x.k.split(".")[0]].ex===x.track && items(x.q) && int(x.i,1,x.q.length-1) && Array.isArray(x.sc) && x.sc.length===x.i && isFinite(+x.m0))
+    return {kind:"se", track:x.track, k:x.k, q:x.q, i:x.i, sc:x.sc.map(v=>clamp(+v||0,0,1)), m0:clamp(+x.m0,0,100)};
+  if(x.kind==="sm" && SIM[x.sid] && SKM[x.sid].ex===x.track && Array.isArray(x.q) && x.q.length && x.q.every(e=>e && e.it && typeof e.k==="string") && int(x.i,1,x.q.length-1) && Array.isArray(x.res) && isFinite(+x.left) && +x.left>0)
+    return {kind:"sm", track:x.track, sid:x.sid, q:x.q, i:x.i, res:x.res.slice(0,x.i).map(r=>r && typeof r==="object" ? r : null), left:clamp(+x.left,1000,SIM[x.sid].min*60000)};
+  return null;
 }
 function migrate(o){
   if(!o || typeof o!=="object" || Array.isArray(o)) return fresh();
@@ -286,6 +299,9 @@ const tgVal = s => isVQ(s)||s==="gw" ? S.tg[s] : S.tg.tf;
 const tgM = s => { const t=+tgVal(s); return clamp(isVQ(s) ? (t-130)/40*100 : s==="gw" ? t/6*100 : (t-1)/5*100, 5, 100); };
 const fmtEst = (s,v) => isVQ(s) ? String(v) : v.toFixed(1);
 const overall = () => { const ss=skills(); if(!ss.length) return {M:0,toward:0}; const M=ss.reduce((a,s)=>a+skM(s.id),0)/ss.length; const toward=ss.reduce((a,s)=>a+Math.min(1,skM(s.id)/tgM(s.id)),0)/ss.length*100; return {M,toward}; };
+// how far a section is toward its target (0–1), and the section furthest behind (none once every section reaches its target)
+const ready = s => est(s, skM(s)) >= +tgVal(s) ? 1 : Math.min(1, skM(s)/tgM(s));
+const behind = () => skills().filter(s=>ready(s.id)<1).sort((a,b)=>ready(a.id)-ready(b.id))[0] || null;
 const toeflOverall = () => Math.round(TRACK.TOEFL.reduce((a,s)=>a+est(s,skM(s)),0)/4*2)/2;
 const color = s => SKM[s].ex==="GRE" ? "var(--gre)" : "var(--toe)";
 function priority(k){ const s=k.split(".")[0]; return (tgM(s)-nm(k)) + .4*(tgM(s)-skM(s)) - (nm(k)>=85?100:0); }
@@ -294,15 +310,16 @@ const byPriority = () => skills().flatMap(s=>s.nodes.map(n=>s.id+"."+n[0])).sort
 const plan = () => { const c = buildCal(1)[0], st = c && !c.rest ? c.items.filter(x=>x.kind==="st").map(x=>x.k) : []; return [...new Set([...st, ...byPriority()])].slice(0, Math.max(3, st.length)); };
 function buildRoute(){
   const q = {}, gap = {}, live = S.prefs.live, prev = S.route[T()] || [];
-  // live map: stations already mastered come first (the road behind you), the rest are ordered by today's gaps
+  // live map: stations already mastered come first (shown apart, as "Already mastered"), the rest go strictly by today's need
   const done = live ? prev.filter(k=>nm(k)>=85).concat(allNodes().filter(k=>nm(k)>=85 && !prev.includes(k))) : [];
-  skills().forEach(s => { q[s.id] = s.nodes.map(n=>s.id+"."+n[0]).filter(k=>!done.includes(k)); if(live) q[s.id].sort((a,b)=>priority(b)-priority(a)); gap[s.id] = tgM(s.id)-skM(s.id)+20; });
+  if(live){ S.route[T()] = [...done, ...allNodes().filter(k=>!done.includes(k)).sort((a,b)=>priority(b)-priority(a))]; return; }
+  skills().forEach(s => { q[s.id] = s.nodes.map(n=>s.id+"."+n[0]); gap[s.id] = tgM(s.id)-skM(s.id)+20; });
   const out = [];
   while(Object.values(q).some(a=>a.length)){
     const s = Object.keys(q).filter(k=>q[k].length).sort((a,b)=>gap[b]-gap[a])[0];
     out.push(q[s].shift()); gap[s] -= 16;
   }
-  S.route[T()] = [...done, ...out];
+  S.route[T()] = out;
 }
 function snapshot(){
   const d = today(), o = overall();
@@ -361,9 +378,12 @@ function queueFor(k, want, d){
 const SESSN = {tc:5,se:5,rc:4,ra:4,ar:5,al:5,ge:5,da:5,qc:5,di:3,es:1,cw:1,dl:4,ac:5,cr:5,cv:4,an:4,at:4,bs:5,em:1,ad:1,rp:7,iv:4};
 
 // ---------- router ----------
-let view = "";
+let view = "", resumeAsked = false;
 const main = $("#main");
 function route(v){
+  if(!v && S.ip && !resumeAsked){ resumeAsked = true; return vResume(); }
+  resumeAsked = true;
+  if(v && S.ip) dropIp();   // leaving an activity for another page abandons it
   if(!v) v = !S.track ? "track" : S.placed[T()] ? "home" : "onb";
   view = v;
   const placed = S.track && S.placed[T()];
@@ -375,17 +395,63 @@ function route(v){
   document.onkeydown = null;
   ({home:vHome, onb:vOnb, set:vSet, track:vTrack, guide:vGuide, report:vReport, vocab:vVocab})[v]();
 }
-$("#navHome").onclick = () => leaveSettings(() => route("home"));
-$("#navSet").onclick = () => route("set");
-$("#navGuide").onclick = () => leaveSettings(() => route("guide"));
-$("#navReport").onclick = () => leaveSettings(() => route("report"));
+// leaving a practice session in the middle asks first, on the page
+function leaveSession(go){
+  if(view!=="sess" || !SE || !SE.i || SE.i>=SE.q.length) return go();
+  if($("#leaveS")) return;
+  const b = document.createElement("div"); b.className = "unsaved"; b.id = "leaveS"; b.setAttribute("role","alert");
+  b.innerHTML = `<b>Leave this session?</b> The ${SE.i} answer${SE.i>1?"s":""} you gave won't count. Press "End session" instead to keep them.<div class="acts"><button class="btn sm" type="button" id="lsStay">Keep practicing</button><button class="btn ghost sm" type="button" id="lsGo">Leave</button></div>`;
+  $(".runner").prepend(b); b.scrollIntoView({block:"nearest"});
+  $("#lsStay").onclick = () => b.remove();
+  $("#lsGo").onclick = go;
+  $("#lsStay").focus();
+}
+const leave = go => leaveSession(() => leaveSettings(go));
+$("#navHome").onclick = () => leave(() => route("home"));
+$("#navSet").onclick = () => leave(() => route("set"));
+$("#navGuide").onclick = () => leave(() => route("guide"));
+$("#navReport").onclick = () => leave(() => route("report"));
+
+// ---------- resume an unfinished activity after a reload ----------
+// throw away an unfinished activity; a practice session's answers stop counting, so its station goes back to where it started
+function dropIp(){
+  const x = S.ip; S.ip = null;
+  if(x && x.kind==="se"){ S.m[x.k] = x.m0; touch(x.k); }
+  save();
+}
+function vResume(){
+  const x = S.ip; view = "resume";
+  ["#navHome","#navSet","#navGuide","#navReport"].forEach(id => { $(id).hidden = true; });
+  const what = x.kind==="pl" ? `your ${x.track} placement test, at question ${x.ss.slice(0,x.si).reduce((a,s)=>a+PLEN[s],0)+x.k+1} of ${x.ss.reduce((a,s)=>a+PLEN[s],0)}`
+    : x.kind==="se" ? `a practice session on ${nodeName(x.k)}, at question ${x.i+1} of ${x.q.length}`
+    : `a timed ${SIM[x.sid].label.toLowerCase()}, at item ${x.i+1} of ${x.q.length} with ${clockTxt(x.left)}`;
+  main.innerHTML = `<section class="band"><div class="res"><h1>Welcome back</h1><p>You stopped in the middle of ${esc(what)}. Your answers so far are saved.</p>
+   <div class="acts" style="justify-content:center"><button class="btn" id="resGo">Continue where I stopped</button><button class="btn ghost" id="resNo">${x.kind==="pl"?"Start the placement over":"Discard it"}</button></div></div></section>`;
+  $("#resGo").onclick = () => { try { resumeIp(); } catch(e){ S.ip = null; save(); route(); } };
+  $("#resNo").onclick = () => { const pl = x.kind==="pl"; dropIp(); if(pl){ S.track = x.track; startPlacement(); } else route(); };
+  $("#resGo").focus();
+}
+function resumeIp(){
+  const x = S.ip; S.track = x.track;
+  if(x.kind==="pl"){
+    PL = {ss:x.ss, si:x.si, k:x.k, d:x.d, th:x.th, adj:x.adj, used:new Set(x.used)};
+    view = "place"; return plNext();
+  }
+  if(x.kind==="se"){
+    SE = {k:x.k, q:x.q, i:x.i, sc:x.sc, m0:x.m0};
+    view = "sess"; $("#navHome").hidden = false; $("#navGuide").hidden = false; return seNext();
+  }
+  SM = {sid:x.sid, q:x.q, i:x.i, res:x.res, end:Date.now()+x.left, over:false};
+  runSim();
+}
 
 // ---------- track choice ----------
 function vTrack(){
   const card = (t, blurb, pts) => `<button class="trk ${t}" data-t="${t}" type="button"><span class="tag ${t}">${t}</span><h2>${GUIDE[t].title}</h2><p>${blurb}</p><ul>${pts.map(p=>`<li>${p}</li>`).join("")}</ul><span class="btn ${t==="TOEFL"?"alt":""}">Choose ${t}</span></button>`;
   main.innerHTML = `<section class="band hero"><div class="wrap"><div><h1>Which exam are you preparing for?</h1><p style="margin-top:10px">Everything that follows (the placement test, your learning map, practice and score estimates) is built for the exam you pick. You can switch tracks later in Settings, and your progress on each track is kept.</p></div></div></section>
-   <section class="band"><div class="wrap trks">${card("GRE","For graduate and business school admissions.",["Analytical Writing, Verbal and Quant","1 hour 58 minutes","Verbal and Quant scored 130–170; Writing 0–6"])}${card("TOEFL","English proficiency for university admission.",["Reading, Listening, Writing and Speaking","About 2 hours, adaptive","Each section and the overall score on a 1–6 band scale"])}</div></section>`;
-  main.querySelectorAll(".trk").forEach(b => b.onclick = () => { S.track = b.dataset.t; save(); route(S.placed[T()] ? "home" : "onb"); });
+   <section class="band"><div class="wrap trks">${card("GRE","For graduate and business school admissions.",["Analytical Writing, Verbal and Quant","1 hour 58 minutes","Verbal and Quant scored 130–170; Writing 0–6"])}${card("TOEFL","English proficiency for university admission.",["Reading, Listening, Writing and Speaking","About 2 hours, adaptive","Each section and the overall score on a 1–6 band scale"])}
+    <button class="trk both" data-t="both" type="button"><span class="tag GRE">GRE</span> <span class="tag TOEFL">TOEFL</span><h2>Both exams</h2><p>One study plan that shares your daily time between the two exams.</p><ul><li>Two placement tests: GRE first, then TOEFL</li><li>One calendar with both exams in it</li><li>More time goes to the exam that is sooner or further from its target</li></ul><span class="btn">Choose both</span></button></div></section>`;
+  main.querySelectorAll(".trk").forEach(b => b.onclick = () => { const t = b.dataset.t; S.both = t==="both"; S.track = S.both ? (S.placed.GRE && !S.placed.TOEFL ? "TOEFL" : "GRE") : t; save(); route(S.placed[T()] ? "home" : "onb"); });
 }
 
 // ---------- onboarding / settings ----------
@@ -411,9 +477,13 @@ function readGoals(){
   const nw = $("#fNew"); if(nw) S.prefs.newW = clamp(Math.round(+nw.value), 0, 40);
   const de = $("#fDecay"); if(de) S.prefs.decay = de.checked;
   const lv = $("#fLive"); if(lv) S.prefs.live = lv.checked;
+  const we = $("#fMinWE"); if(we) S.prefs.minsWE = we.value==="" ? null : clamp(Math.round(+we.value)||30, 10, 240);
+  const bo = $("#fBoth"); if(bo) S.both = bo.checked;
 }
 function planFields(){
-  return `<div class="fr"><label class="f" for="fMin">Daily study goal<select id="fMin">${[10,15,20,30,45,60,90,120,180].map(v=>`<option value="${v}" ${S.prefs.mins===v?"selected":""}>${v} minutes</option>`).join("")}${[10,15,20,30,45,60,90,120,180].includes(S.prefs.mins)?"":`<option value="${S.prefs.mins}" selected>${S.prefs.mins} minutes</option>`}</select></label></div>
+  const OPT = [10,15,20,30,45,60,90,120,180], opts = v => OPT.map(o=>`<option value="${o}" ${v===o?"selected":""}>${o} minutes</option>`).join("") + (v==null||OPT.includes(v) ? "" : `<option value="${v}" selected>${v} minutes</option>`);
+  return `<div class="fr"><label class="f" for="fMin">Daily study goal (weekdays)<select id="fMin">${opts(S.prefs.mins)}</select></label>
+   <label class="f" for="fMinWE">Weekend study goal (Sat and Sun)<select id="fMinWE"><option value="" ${S.prefs.minsWE==null?"selected":""}>Same as weekdays</option>${opts(S.prefs.minsWE)}</select></label></div>
    <div class="f" role="group" aria-labelledby="dayLbl"><span id="dayLbl" style="font-size:14px;font-weight:600">Study days</span><div class="tog">${[1,2,3,4,5,6,0].map(d=>`<label><input type="checkbox" class="fDay" value="${d}" ${S.prefs.days.includes(d)?"checked":""}>${DOW[d]}</label>`).join("")}</div></div>`;
 }
 function vOnb(){
@@ -423,7 +493,7 @@ function vOnb(){
    <ol class="steps"><li><i>1</i><div><b>Placement test</b><br><span class="small" style="color:#dfe3ff">${T()==="GRE"?"6 Verbal and 6 Quant questions plus an optional short essay, about 25 minutes.":"4 Reading, 4 Listening, 3 Writing and 3 Speaking items, about 20 minutes."}</span></div></li>
    <li><i>2</i><div><b>Your learning map</b><br><span class="small" style="color:#dfe3ff">One station for each official question type, weakest first.</span></div></li>
    <li><i>3</i><div><b>Practice and timed drills</b><br><span class="small" style="color:#dfe3ff">Levels 1–6, ${T()==="GRE"?"130–170 estimates":"band and CEFR estimates"}, and section drills on the real clock.</span></div></li></ol></div></section>
-   <section class="band"><form class="form" id="onbF">${goalsForm()}
+   <section class="band"><form class="form" id="onbF">${S.both ? `<p class="note" id="bothNote" style="margin:0 0 14px">You're preparing for both exams. ${S.placed[T()==="GRE"?"TOEFL":"GRE"] ? `Your ${T()==="GRE"?"TOEFL":"GRE"} placement is done; this ${T()} placement adds ${T()} to your plan.` : `Start with the ${T()} placement; the ${T()==="GRE"?"TOEFL":"GRE"} placement comes right after, or whenever you're ready.`} Your daily study time is shared between the two exams.</p>` : ""}${goalsForm()}
    <div class="acts"><button class="btn" type="submit" id="startPl">Start placement test</button><button class="btn ghost" type="button" id="chg">Switch to ${T()==="GRE"?"TOEFL":"GRE"}</button></div>
    <p class="note">All practice questions are original, written in the official formats. Estimates are a study guide, not official ETS scores. ${esc(g.total)}</p></form></section>`;
   $("#onbF").onsubmit = e => { e.preventDefault(); readGoals(); save(); startPlacement(); };
@@ -434,11 +504,12 @@ function vSet(){
   setDirty = false;
   main.innerHTML = `<section class="band"><form class="form" id="setF"><div class="backrow"><button class="btn ghost" type="button" id="setBack">← Back to my map</button></div><h1>Settings</h1>
    <div class="unsaved" id="unsaved" role="alert" hidden><b>You have unsaved changes.</b><div class="acts"><button class="btn sm" type="button" id="usSave">Save and continue</button><button class="btn ghost sm" type="button" id="usDrop">Discard changes</button></div></div>
-   <fieldset class="fs"><legend>Track</legend><p style="margin:0">You're on the <b>${T()}</b> track. ${S.placed[other]?`Your ${other} progress is saved.`:`Switching to ${other} starts with its placement test.`}</p><div class="acts"><button class="btn ghost" type="button" id="sw">Switch to ${other}</button></div></fieldset>
+   <fieldset class="fs"><legend>Track</legend><p style="margin:0">You're on the <b>${T()}</b> track. ${S.placed[other]?`Your ${other} progress is saved.`:`Switching to ${other} starts with its placement test.`}</p><div class="acts"><button class="btn ghost" type="button" id="sw">Switch to ${other}</button></div>
+    <label class="chk" style="margin-top:12px"><input type="checkbox" id="fBoth" ${S.both?"checked":""}><span><b>I'm preparing for both GRE and TOEFL</b><br><span class="small muted">One study plan shares your daily time between the two exams, with more time for the one that is sooner or further from its target.${S.placed[other]?"":` You'll need to take the ${other} placement test first.`}</span></span></label></fieldset>
    ${goalsForm()}
    <fieldset class="fs"><legend>Learning map</legend>
     <label class="chk"><input type="checkbox" id="fDecay" ${S.prefs.decay?"checked":""}><span><b>Mastery fades without practice</b><br><span class="small muted">After 10 days without practicing a station, its mastery drops by 1.5 points a week (at most 15) and it's marked "Refresh" on your map until you practice it.</span></span></label>
-    <label class="chk"><input type="checkbox" id="fLive" ${S.prefs.live?"checked":""}><span><b>Live map</b><br><span class="small muted">Reorder the map after every session: mastered stations move behind you and the rest follow your current gaps. Turn it off to keep the order set at placement.</span></span></label>
+    <label class="chk"><input type="checkbox" id="fLive" ${S.prefs.live?"checked":""}><span><b>Live map</b><br><span class="small muted">Reorder the map after every session: mastered stations move to an "Already mastered" list and the rest follow your current gaps. Turn it off to keep the order set at placement.</span></span></label>
    </fieldset>
    ${T()==="GRE"?`<fieldset class="fs"><legend>Vocabulary</legend><label class="f" for="fNew" style="max-width:260px">New words per day<input type="number" id="fNew" min="0" max="40" step="1" value="${S.prefs.newW}"></label></fieldset>`:""}
    <div class="savebar"><div class="acts"><button class="btn" type="button" id="saveGo">Save and go to my map</button><button class="btn ghost" type="submit">Save changes</button><button class="btn ghost" type="button" id="setCancel">Cancel</button></div><div id="setMsg" role="status"></div></div>
@@ -480,6 +551,7 @@ let PL = null;
 function startPlacement(){
   const ss = TRACK[T()];
   PL = {ss, si:0, k:0, d:2, th:50, adj:{}, used:new Set()};
+  S.ip = null; save();
   view = "place"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true;
   plNext();
 }
@@ -493,6 +565,7 @@ function plNext(){
   if(s==="gw") it = {...it, min:10, task:it.task+" For placement, write for about 10 minutes (150+ words)."};
   PL.used.add(it.id);
   const total = PL.ss.reduce((a,x)=>a+PLEN[x],0), done = PL.ss.slice(0,PL.si).reduce((a,x)=>a+PLEN[x],0)+PL.k;
+  if(done){ S.ip = {kind:"pl", track:T(), ss:PL.ss, si:PL.si, k:PL.k, d:PL.d, th:PL.th, adj:PL.adj, used:[...PL.used]}; save(); }
   main.innerHTML = `<section class="band"><div class="runner"><div class="rhead"><span class="tag ${SKM[s].ex}">${SKM[s].ex}</span><h2>Placement · ${esc(SKM[s].name)} · ${esc(nodeName(it.n))}</h2>
     <div class="dots" aria-label="Question ${PL.k+1} of ${PLEN[s]}">${Array.from({length:PLEN[s]},(_,i)=>`<i class="${i<PL.k?"pt":i===PL.k?"cur":""}"></i>`).join("")}</div></div>
     <div class="meter"><span>Overall</span><div class="bar"><i style="width:${done/total*100}%;--c:var(--ink)"></i></div><span>${done} of ${total}</span></div>
@@ -514,47 +587,54 @@ function plFinishSkill(s){
   SKM[s].nodes.forEach(([n]) => { const k=s+"."+n; S.m[k] = Math.round(clamp(PL.th + clamp(PL.adj[k]||0,-12,12) - (PN[s].includes(n)?0:6), 3, 92)); touch(k); });
 }
 function plDone(){
-  S.placed[T()] = true; buildRoute(); snapshot(); save();
+  S.placed[T()] = true; S.ip = null; buildRoute(); snapshot(); save();
   const rows = PL.ss.map(s => { const M=skM(s), L=lvOf(M), e=est(s,M); return `<div class="lvrow"><div style="text-align:left"><b>${esc(SKM[s].name)}</b></div><div class="bar" style="--c:${color(s)}"><i style="width:${M}%"></i><b class="tg" style="left:${tgM(s)}%" title="Target"></b></div><b>L${L} ${LV[L-1]} · ${T()==="GRE"?"est. "+fmtEst(s,e):"band "+e.toFixed(1)+" ("+CEFR(e)+")"}</b></div>`; }).join("");
   main.innerHTML = `<section class="band"><div class="res"><h1>Placement complete</h1><p class="muted">Here's where you're starting on each ${T()} section. The dark tick on each bar is your target.</p><div class="lvls">${rows}</div>
-   <div class="acts" style="justify-content:center"><button class="btn" id="toMap">See my learning map</button></div>
+   <div class="acts" style="justify-content:center">${S.both && !S.placed[other()] ? `<button class="btn" id="nextPl">Next: ${other()} placement test</button><button class="btn ghost" id="toMap">See my ${T()} map first</button>` : `<button class="btn" id="toMap">See my learning map</button>`}</div>
    <p class="note">Levels: 1 Foundation, 2 Developing, 3 Intermediate, 4 Proficient, 5 Advanced, 6 Mastery. Estimates firm up as you practice.</p></div></section>`;
   $("#toMap").onclick = () => route("home");
+  if($("#nextPl")) $("#nextPl").onclick = () => { S.track = other(); save(); route("onb"); };
 }
 
 // ---------- home ----------
 function vHome(){
   if(!S.route[T()] || !S.route[T()].length || S.prefs.live) buildRoute();
-  const o = overall(), L = lvOf(o.M), ss = skills(), wl = weeksLeft(), g = T()==="GRE";
-  const R = 62, C = 2*Math.PI*R, p3 = plan(), cal = buildCal(7), td = cal[0], mToday = minsOn(today()), fit = fitCheck();
+  const o = overall(), ss = skills(), wl = weeksLeft(), g = T()==="GRE", bh = behind();
+  const R = 62, C = 2*Math.PI*R, p3 = plan(), cal = calAll(7), td = cal[0], mToday = minsOn(today()), fit = fitCheck(), goal = budgetOn(today()), both = combined();
+  const exOf = x => x.kind==="vocab" ? "GRE" : x.kind==="drill" ? SKM[x.sid].ex : SKM[x.k.split(".")[0]].ex;
+  const minsOf = (c, t) => c.items.filter(x=>!t || exOf(x)===t).reduce((a,x)=>a+x.min,0);
+  const tabs = S.both ? `<div class="trksw" role="group" aria-label="Exam">${["GRE","TOEFL"].map(t=>`<button type="button" data-sw="${t}" aria-pressed="${t===T()}">${t}${S.placed[t] ? ` · ${withTrack(t, () => Math.round(overall().toward))}%` : " · not placed yet"}</button>`).join("")}</div>` : "";
   const hi = S.name ? `${esc(S.name)}, your` : "Your";
   const chips = g
     ? `<div class="chip"><span>Verbal + Quant, estimated</span><strong>${est("gv",skM("gv"))+est("gq",skM("gq"))}</strong><em>target ${S.tg.gv+S.tg.gq}</em></div><div class="chip"><span>Analytical Writing, estimated</span><strong>${est("gw",skM("gw")).toFixed(1)}</strong><em>target ${(+S.tg.gw).toFixed(1)}</em></div>`
     : `<div class="chip"><span>Overall band, estimated</span><strong>${toeflOverall().toFixed(1)} · ${CEFR(toeflOverall())}</strong><em>target ${(+S.tg.tf).toFixed(1)}</em></div><div class="chip"><span>Comparable old scale</span><strong>about ${Math.round(clamp((toeflOverall()-1)/5*120,0,120)/5)*5}</strong><em>of 120</em></div>`;
-  main.innerHTML = `<section class="band hero"><div class="wrap"><div><span class="tag ${T()}" style="background:#ffffff26">${T()} track</span><h1 style="margin-top:10px">${hi} ${T()} prep is at Level ${L}: ${LV[L-1]}. ${Math.round(o.toward)}% of the way to your targets.</h1>
+  main.innerHTML = `<section class="band hero"><div class="wrap"><div>${tabs}<span class="tag ${T()}" style="background:#ffffff26">${T()} track</span><h1 style="margin-top:10px">${hi} ${T()} prep is ${Math.round(o.toward)}% of the way to your targets.</h1>
      <p style="margin-top:12px">${wl.date ? (wl.days>1 ? `${wl.days} days until your ${T()}. ` : wl.days===1 ? `1 day until your ${T()}. ` : wl.days===0 ? "Test day is here. Good luck! " : "Your test date has passed. Set a new one in Settings. ") : ""}${streak()>1?`${streak()}-day practice streak. `:""}Next up: ${esc(nodeName(p3[0]))}.</p>
-     <div class="goalbar"><span>Today</span><div class="bar"><i style="width:${Math.min(100,mToday/S.prefs.mins*100)}%;--c:var(--gold)"></i></div><b>${mToday} of ${S.prefs.mins} min</b>${mToday>=S.prefs.mins?`<em>Daily goal met</em>`:""}</div></div>
-    <div class="hstats"><div class="ring" role="img" aria-label="Overall mastery ${Math.round(o.M)} percent"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${R}" fill="none" stroke="#ffffff2a" stroke-width="14"/><circle cx="75" cy="75" r="${R}" fill="none" stroke="#f2b600" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C*o.M/100} ${C}"/></svg><b>${Math.round(o.M)}%<small>overall mastery</small></b></div>
+     <p style="margin-top:8px" id="behind">${bh ? `Furthest behind: <b>${esc(bh.name)}</b>, estimated ${fmtEst(bh.id,est(bh.id,skM(bh.id)))} against your target of ${fmtEst(bh.id,+tgVal(bh.id))}.` : "Every section has reached its target. Keep practicing to hold it."}</p>
+     <div class="goalbar"><span>Today${both?", both exams":""}</span><div class="bar"><i style="width:${Math.min(100,mToday/goal*100)}%;--c:var(--gold)"></i></div><b>${mToday} of ${goal} min</b>${mToday>=goal?`<em>Daily goal met</em>`:""}</div></div>
+    <div class="hstats"><div class="ring" role="img" aria-label="${Math.round(o.toward)} percent of the way to your targets"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="${R}" fill="none" stroke="#ffffff2a" stroke-width="14"/><circle cx="75" cy="75" r="${R}" fill="none" stroke="#f2b600" stroke-width="14" stroke-linecap="round" stroke-dasharray="${C*o.toward/100} ${C}"/></svg><b>${Math.round(o.toward)}%<small>to your targets</small></b></div>
      <div class="chips">${chips}</div></div></div></section>
-   <section class="band"><div class="wrap"><div class="h2row"><div><h2>Your learning map</h2><p class="muted small" style="margin:4px 0 0">One station for each official ${T()} question type, ${S.prefs.live?"reordered after every session by your current gaps (mastered stations move behind you)":"ordered by your gaps at placement"} and paced over ${wl.w} week${wl.w>1?"s":""}. Tap a station to practice it.</p></div>
-     <div class="legend"><span><i style="background:${g?"var(--gre)":"var(--toe)"}"></i>${T()}</span><span><i style="background:var(--gold)"></i>Mastered (85%+)</span><span><i style="background:none;border:2px solid var(--ink)"></i>Up next</span>${S.prefs.decay?`<span><i style="background:none;border:2px dashed var(--mut)"></i>Needs a refresh</span>`:""}</div></div>
-     <div class="mapwrap ${g?"withv":""}"><div class="route" id="route"></div>${g?vocabPanel():""}</div></div></section>
-   <section class="band" style="padding-top:0"><div class="wrap"><div class="h2row"><div><h2>Today's plan</h2><p class="muted small" style="margin:4px 0 0">${td.rest?`Today is a rest day in your plan. Here's what to do if you want to study anyway.`:`About ${td.items.reduce((a,x)=>a+x.min,0)} minutes, built from your ${S.prefs.mins}-minute daily goal${g&&td.items.some(x=>x.kind==="vocab")?`, including ${VOC_MIN} minutes of vocabulary (the panel beside your map)`:""}.`}</p></div><button class="btn ghost sm" id="toRep">Progress report</button></div>
-     <div class="plan">${(td.rest ? p3.map(k=>({kind:"st",k,min:MINS[k.split(".")[1]]})) : td.items.filter(x=>x.kind!=="vocab")).map((x,i)=>planCard(x,i,g)).join("")}</div>
+   <section class="band"><div class="wrap"><div class="h2row"><div><h2>Today's plan</h2><p class="muted small" style="margin:4px 0 0">${td.rest?`Today is a rest day in your plan. Here's what to do if you want to study anyway.`:`About ${minsOf(td)} minutes, built from your ${goal}-minute daily goal${both?`, shared between GRE (${minsOf(td,"GRE")} min) and TOEFL (${minsOf(td,"TOEFL")} min)`:""}${td.items.some(x=>x.kind==="vocab")?`, including ${VOC_MIN} minutes of GRE vocabulary${g?` (the "Today's words" panel next to your map)`:""}`:""}.`}</p></div><button class="btn ghost sm" id="toRep">Progress report</button></div>
+     ${S.both && !S.placed[other()] ? `<p class="warn" id="addOther" style="margin:0 0 14px">Your plan has only ${T()} so far. Take the ${other()} placement test to add ${other()} and share your daily time between both exams. <button class="btn sm" type="button" data-sw="${other()}">Take the ${other()} placement</button></p>` : ""}
+     <div class="plan">${(td.rest ? p3.map(k=>({kind:"st",k,min:MINS[k.split(".")[1]]})) : td.items.filter(x=>x.kind!=="vocab")).map((x,i)=>planCard(x,i,exOf(x)==="GRE")).join("")}</div>
      <h3 style="margin:26px 0 10px">Your next 7 days</h3>
-     <div class="week">${cal.map((c,i)=>`<div class="day ${c.rest?"rest":""} ${i===0?"today":""}"><b>${i===0?"Today":DOW[parseDay(c.d).getDay()]}</b><span class="small muted">${esc(fmtDay(c.d))}</span>${c.rest?`<span class="small muted">Rest</span>`:`<ul>${c.items.map(x=>`<li class="${i===0&&calDone(x)?"dn":""}">${esc(x.kind==="vocab"?"Vocabulary":x.kind==="drill"?"Timed "+SIM[x.sid].label.toLowerCase():nodeName(x.k))}</li>`).join("")}</ul><span class="small muted">${c.items.reduce((a,x)=>a+x.min,0)} min</span>`}</div>`).join("")}</div>
-     ${fit?`<p class="${fit.ok?"note":"warn"}" style="margin-top:12px">${fit.ok?`On track: closing your gaps needs about ${hrs(fit.need)} of practice, and your plan has about ${hrs(fit.have)} before test day.`:`Your plan may not fit: closing every gap needs about ${hrs(fit.need)} of practice, but your plan has about ${hrs(fit.have)} before test day. Add study days or minutes, or adjust your targets, in Settings.`}</p>`:`<p class="note" style="margin-top:12px">Set a test date in Settings to check whether your plan fits before test day.</p>`}
+     <div class="week">${cal.map((c,i)=>`<div class="day ${c.rest?"rest":""} ${i===0?"today":""}"><b>${i===0?"Today":DOW[parseDay(c.d).getDay()]}</b><span class="small muted">${esc(fmtDay(c.d))}</span>${c.rest?`<span class="small muted">Rest</span>`:`<ul>${c.items.map(x=>`<li class="${i===0&&calDone(x)?"dn":""}">${both?`<span class="ex ${exOf(x)}">${exOf(x)}</span> `:""}${esc(x.kind==="vocab"?"Vocabulary":x.kind==="drill"?"Timed "+SIM[x.sid].label.toLowerCase():nodeName(x.k))}</li>`).join("")}</ul><span class="small muted">${minsOf(c)} min</span>`}</div>`).join("")}</div>
+     ${fit?`<p class="${fit.ok?"note":"warn"}" style="margin-top:12px">${fit.ok?`On track: closing your ${T()} gaps needs about ${hrs(fit.need)} of practice, and your plan has about ${hrs(fit.have)}${both?` of ${T()} time`:""} before test day.`:`Your plan may not fit: closing every ${T()} gap needs about ${hrs(fit.need)} of practice, but your plan has about ${hrs(fit.have)}${both?` of ${T()} time`:""} before test day. Add study days or minutes, or adjust your targets, in Settings.`}</p>`:`<p class="note" style="margin-top:12px">Set a test date in Settings to check whether your plan fits before test day.</p>`}
    </div></section>
+   <section class="band" style="padding-top:0"><div class="wrap"><div class="h2row"><div><h2>Your learning map</h2><p class="muted small" style="margin:4px 0 0">One station for each official ${T()} question type, ${S.prefs.live?"reordered after every session so the biggest gaps come first (mastered stations move to the list above the map)":"ordered by your gaps at placement"} and paced over ${wl.w} week${wl.w>1?"s":""}. Tap a station to practice it.</p></div>
+     <div class="legend"><span><i style="background:${g?"var(--gre)":"var(--toe)"}"></i>${T()}</span><span><i style="background:var(--gold)"></i>Mastered (85%+)</span><span><i style="background:none;border:2px solid var(--ink)"></i>Up next</span>${S.prefs.decay?`<span><i style="background:none;border:2px dashed var(--mut)"></i>Needs a refresh</span>`:""}</div></div>
+     <div id="mastered"></div><div class="mapwrap ${g?"withv":""}"><div class="route" id="route"></div>${g?vocabPanel():""}</div></div></section>
    <section class="band" style="padding-top:0"><div class="wrap"><h2 style="margin-bottom:6px">Timed section drills</h2><p class="muted small" style="margin:0 0 14px">Official question types on the official clock, with no feedback until the end, like test day.</p><div class="plan">${ss.map(s=>{const sm=SIM[s.id];return `<div class="pc"><div class="row"><span class="tag ${s.ex}">${esc(s.name)}</span><span class="nw">${sm.min} min</span></div><h3>${esc(sm.label)}</h3><p class="small muted" style="margin:0">${esc(sm.note)}</p><button class="btn ghost" data-sim="${s.id}">Start timed drill</button></div>`;}).join("")}</div></div></section>
    <section class="band" style="padding-top:0"><div class="wrap"><h2 style="margin-bottom:14px">Sections</h2><div class="skills">${ss.map(s=>{const M=skM(s.id),Lv=lvOf(M),e=est(s.id,M);return `<div class="skc" style="--c:${color(s.id)}"><div class="skh"><h3>${esc(s.name)}</h3><span class="lv">Level ${Lv} · ${LV[Lv-1]}</span></div>
       <div class="bar"><i style="width:${M}%"></i><b class="tg" style="left:${tgM(s.id)}%" title="Target"></b></div>
-      <div class="skf"><span>Estimated <b>${fmtEst(s.id,e)}${g?"":" · "+CEFR(e)}</b></span><span>${Math.round(M)}% mastered</span><span>Target <b>${fmtEst(s.id,+tgVal(s.id))}</b></span></div>
+      <div class="skf"><span>Estimated <b>${fmtEst(s.id,e)}${g?"":" · "+CEFR(e)}</b></span><span>${Math.round(ready(s.id)*100)}% to target</span><span>Target <b>${fmtEst(s.id,+tgVal(s.id))}</b></span></div>
       <ul class="nodes">${s.nodes.map(([n,label])=>{const k=s.id+"."+n;return `<li><button data-go="${k}"><span>${esc(label)}${faded(k)?` <span class="rf">Refresh</span>`:""}</span><span class="bar"><i style="width:${nm(k)}%;${nm(k)>=85?"background:var(--gold)":""}"></i></span><em>${Math.round(nm(k))}%</em></button></li>`;}).join("")}</ul></div>`;}).join("")}</div></div></section>
    <section class="band" style="padding-top:0"><div class="wrap two"><div><h2 style="margin-bottom:14px">Overall mastery over time</h2><div class="fig" id="hist"></div></div>
     <div><h2 style="margin-bottom:14px">Recent practice</h2>${(()=>{const L2=S.log.filter(l=>TRACK[T()].includes(l.k.split(".")[0]));return L2.length?`<ul class="log">${L2.slice(0,7).map(l=>`<li><time>${esc(fmtDay(l.d))}</time><span>${esc(l.label||nodeName(l.k))}</span><b class="small">${esc(l.r)}</b></li>`).join("")}</ul>`:`<p class="muted">Nothing yet. Start with today's plan and your sessions will show here.</p>`;})()}</div></div></section>`;
   main.querySelectorAll("[data-go]").forEach(b => b.onclick = () => startSession(b.dataset.go));
   main.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => startSim(b.dataset.sim));
   main.querySelectorAll("[data-voc]").forEach(b => b.onclick = () => startVocab());
+  main.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { S.track = b.dataset.sw; save(); route(S.placed[T()] ? "home" : "onb"); });
   if($("#vAll")) $("#vAll").onclick = () => route("vocab");
   $("#toRep").onclick = () => route("report");
   drawRoute(); drawHist();
@@ -598,12 +678,15 @@ function planCard(x, i, g){
   if(x.kind==="drill"){ const sm = SIM[x.sid];
     return `<div class="pc ${dn?"dn":""}"><div class="row"><span class="tag ${SKM[x.sid].ex}">${esc(SKM[x.sid].name)}</span><span>${x.min} min</span></div><h3>Weekly timed drill</h3><p class="small muted" style="margin:0">${esc(sm.note)} This is your weakest section against its target.</p>${chk}<button class="btn ghost" data-sim="${x.sid}">Start timed drill</button></div>`; }
   const k = x.k, s = k.split(".")[0];
-  return `<div class="pc ${dn?"dn":""}"><div class="row"><span class="tag ${SKM[s].ex}">${esc(SKM[s].name)}</span><span>L${lvOf(nm(k))} · ${Math.round(nm(k))}% · ${x.min} min</span></div><h3>${esc(nodeName(k))}${faded(k)?` <span class="rf">Refresh</span>`:""}</h3><p class="small muted" style="margin:0">${esc(nodeInfo(k)[2])}</p><div class="bar" style="--c:${color(s)}"><i style="width:${nm(k)}%"></i></div>${chk}<button class="btn ${g?"":"alt"} ${dn?"ghost":""}" data-go="${k}">${i===0&&!dn?"Start here":"Practice"}</button></div>`;
+  return `<div class="pc ${dn?"dn":""}"><div class="row"><span class="tag ${SKM[s].ex}">${S.both?SKM[s].ex+" · ":""}${esc(SKM[s].name)}</span><span>L${lvOf(nm(k))} · ${Math.round(nm(k))}% · ${x.min} min</span></div><h3>${esc(nodeName(k))}${faded(k)?` <span class="rf">Refresh</span>`:""}</h3><p class="small muted" style="margin:0">${esc(nodeInfo(k)[2])}</p><div class="bar" style="--c:${color(s)}"><i style="width:${nm(k)}%"></i></div>${chk}<button class="btn ${g?"":"alt"} ${dn?"ghost":""}" data-go="${k}">${i===0&&!dn?"Start here":"Practice"}</button></div>`;
 }
 let roR = null, roH = null;
 function drawRoute(){
   const el = $("#route"); if(!el) return;
-  const rt = S.route[T()];
+  // mastered stations sit in a short list above the map; the road only shows what still needs work
+  const mt = S.route[T()].filter(k=>nm(k)>=85), rt = S.route[T()].filter(k=>nm(k)<85), mb = $("#mastered");
+  if(mb){ mb.innerHTML = mt.length ? `<details class="mastered"><summary>✓ Already mastered: ${mt.length} station${mt.length>1?"s":""}</summary><div class="chips2">${mt.map(k=>`<button type="button" data-go="${k}" title="Practice to keep it fresh">${esc(nodeName(k))}${faded(k)?" · Refresh":""}</button>`).join("")}</div></details>` : "";
+    mb.querySelectorAll("[data-go]").forEach(b => b.onclick = () => startSession(b.dataset.go)); }
   const draw = () => {
     const W = el.clientWidth; if(!W) return;
     const cols = clamp(Math.floor(W/140),2,7), n = rt.length+1, rows = Math.ceil(n/cols), rh = 180, top = 34;
@@ -613,12 +696,14 @@ function drawRoute(){
     const pts = Array.from({length:n},(_,i)=>[xs(i),ys(i)]);
     let d = `M${pts[0][0]},${pts[0][1]}`;
     for(let i=1;i<n;i++){ const [x0,y0]=pts[i-1],[x1,y1]=pts[i]; if(y0===y1) d+=` L${x1},${y1}`; else { const dir = x0 > W/2 ? 1 : -1, off = Math.min(46, dir>0 ? W-x0-4 : x0-4); d+=` C${x0+dir*off},${y0} ${x1+dir*off},${y1} ${x1},${y1}`; } }
-    const nextSet = new Set(plan()), wl = weeksLeft(), wkOf = i => Math.floor(i*wl.w/rt.length)+1;
+    // weeks are shared out over the stations left: a station can take several weeks ("Weeks 3–5"), and no week is skipped
+    const nextSet = new Set(plan()), wl = weeksLeft(), wkOf = i => Math.floor(i*wl.w/rt.length)+1, wkTo = i => Math.max(wkOf(i), Math.floor((i+1)*wl.w/rt.length));
+    const wkLbl = i => wkTo(i)>wkOf(i) ? `Weeks ${wkOf(i)}–${wkTo(i)}` : `Week ${wkOf(i)}`;
     let h = `<svg class="path" aria-hidden="true"><path d="${d}" fill="none" stroke="var(--line)" stroke-width="10" stroke-linecap="round"/><path d="${d}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/></svg>`;
     const here = rt.find(k=>nm(k)<85);
     rt.forEach((k,i) => {
       const s=k.split(".")[0], m=Math.round(nm(k)), cls = (m>=85?"done":nextSet.has(k)?"next":"") + (faded(k)?" fade":"") + (S.prefs.live&&k===here?" here":"");
-      if(wl.w>1 && (i===0 || wkOf(i)!==wkOf(i-1))) h += `<span class="wk" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px">Week ${wkOf(i)}</span>`;
+      if(wl.w>1 && (i===0 || wkOf(i)!==wkOf(i-1))) h += `<span class="wk" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px">${wkLbl(i)}</span>`;
       h += `<button class="stn ${cls}" data-go="${k}" style="left:${pts[i][0]}px;top:${pts[i][1]-33}px;--c:${color(s)};--p:${m}" aria-label="${esc(nodeName(k))}, ${m}% mastered"><span class="dot"><span>${m>=85?"✓":m}</span></span><span class="nm">${esc(nodeName(k))}</span><span class="sk">${esc(SKM[s].name)}</span>${faded(k)?`<span class="rf">Refresh</span>`:S.prefs.live&&k===here?`<span class="yh">You are here</span>`:""}</button>`;
     });
     const gp = pts[n-1];
@@ -654,7 +739,10 @@ const stepM = (m, sc, d, direct) => direct!=null ? clamp(m + .4*(direct - m), 0,
 function startSession(k){
   const n = k.split(".")[1];
   const q = queueFor(k, SESSN[n]||5, dFor(nm(k)));
+  if(SKM[k.split(".")[0]].ex !== T()) S.track = SKM[k.split(".")[0]].ex;   // a card of the other exam (studying both) switches to it
+  if(S.ip) dropIp();
   SE = {k, q, i:0, sc:[], m0:nm(k)};
+  save();
   view = "sess"; $("#navHome").hidden = false; $("#navSet").hidden = true; $("#navGuide").hidden = false; $("#navReport").hidden = true;
   seNext();
 }
@@ -673,18 +761,25 @@ function seNext(){
     markSeen(it.id);
     S.m[k] = stepM(nm(k), sc, it.d, inf && inf.direct); touch(k); recAcc(k, it.d, sc);
     if(sc<.7 && (k==="gv.tc"||k==="gv.se")) flagWords(it);
-    SE.sc.push(sc); SE.i++; save(); seNext();
+    SE.sc.push(sc); SE.i++;
+    S.ip = SE.i < SE.q.length ? {kind:"se", track:T(), k:SE.k, q:SE.q, i:SE.i, sc:SE.sc, m0:SE.m0} : null;
+    save(); seNext();
   });
 }
+const PASS = .6;   // a session must earn at least 60% of its credit to raise mastery
 function seDone(){
-  const k = SE.k, s = k.split(".")[0], m1 = nm(k), L0 = lvOf(SE.m0), L1 = lvOf(m1);
+  const k = SE.k, s = k.split(".")[0];
   const avg = SE.sc.length ? SE.sc.reduce((a,b)=>a+b,0)/SE.sc.length : 0;
+  const held = SE.sc.length && avg < PASS && nm(k) > SE.m0;
+  if(held) S.m[k] = SE.m0 + fade(k);   // keep the starting mastery: a weak session can't count as progress
+  const m1 = nm(k), L0 = lvOf(SE.m0), L1 = lvOf(m1);
   const r = SE.q.length===1 ? (SE.sc.length?`${Math.round(avg*100)}%`:"—") : `${SE.sc.filter(x=>x>=.7).length}/${SE.sc.length}`;
+  S.ip = null;
   if(SE.sc.length){ S.log.unshift({d:today(), k, r}); S.log = S.log.slice(0,60); if(S.prefs.live) buildRoute(); snapshot(); save(); }
   const nx = plan().find(x=>x!==k) || k, dm = Math.round(m1 - SE.m0);
   main.innerHTML = `<section class="band"><div class="res"><span class="tag ${SKM[s].ex}" style="justify-self:center">${esc(SKM[s].name)}</span><h1>${esc(nodeName(k))}</h1>
    <div class="big">${esc(r)}</div>
-   <p class="muted">${L1>L0?`Level up: you're now Level ${L1}, ${LV[L1-1]}.`:L1<L0?`Dropped to Level ${L1}. A short review will bring it back.`:`Level ${L1}, ${LV[L1-1]}.`} Mastery ${dm>=0?"+":""}${dm} points, now ${Math.round(m1)}%.${m1>=85?" This station is mastered.":""}</p>
+   <p class="muted" id="resMsg">${SE.sc.length ? `${SE.q.length===1 ? `You earned ${Math.round(avg*100)}% of the credit.` : `You got ${SE.sc.filter(x=>x>=.7).length} of ${SE.sc.length} right.`} ` : ""}${held ? `Mastery only goes up when you earn at least ${PASS*100}% of the credit, so it stays at ${Math.round(m1)}%. Review the explanations and try again.` : `${L1>L0?`Level up: you're now Level ${L1}, ${LV[L1-1]}.`:L1<L0?`Dropped to Level ${L1}. A short review will bring it back.`:`Level ${L1}, ${LV[L1-1]}.`} Mastery ${dm>=0?"+":""}${dm} points, now ${Math.round(m1)}%.`}${m1>=85?" This station is mastered.":""}</p>
    <div class="bar" style="--c:${color(s)};height:16px"><i style="width:${m1}%"></i><b class="tg" style="left:85%" title="Mastery line"></b></div>
    <div class="acts" style="justify-content:center"><button class="btn" id="again">Practice this again</button><button class="btn ${T()==="TOEFL"?"alt":""}" id="nxt">Next: ${esc(nodeName(nx))}</button><button class="btn ghost" id="map">Back to map</button></div></div></section>`;
   $("#again").onclick = () => startSession(k);
@@ -695,12 +790,21 @@ function seDone(){
 // ---------- timed section drill ----------
 let SM = null, simTimer = null;
 function startSim(sid){
+  if(SKM[sid].ex !== T()) S.track = SKM[sid].ex;
   const cfg = SIM[sid], q = [];
   cfg.plan.forEach(([k,n]) => { const d = dFor(nm(k)); const items = queueFor(k, n, d); q.push(...items.map(it=>({it,k}))); });
   SM = {sid, q, i:0, res:[], end: Date.now()+cfg.min*60000, over:false};
+  S.ip = null; save();
+  runSim();
+}
+const clockTxt = left => `${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")} left`;
+const simIp = () => ({kind:"sm", track:T(), sid:SM.sid, q:SM.q, i:SM.i, res:SM.res, left:Math.max(1000, SM.end-Date.now())});
+function runSim(){
   view = "sim"; $("#navHome").hidden = true; $("#navSet").hidden = true; $("#navGuide").hidden = true; $("#navReport").hidden = true;
   clearInterval(simTimer);
-  simTimer = setInterval(()=>{ const left = SM.end-Date.now(), el=$("#clock"); if(el) el.textContent = left>0 ? `${Math.floor(left/60000)}:${String(Math.floor(left/1000)%60).padStart(2,"0")} left` : "Time's up"; if(left<=0 && !SM.over){ keepOpen(); SM.over=true; SM.timeUp=true; clearInterval(simTimer); smFinish(); } }, 500);
+  let tick = 0;
+  simTimer = setInterval(()=>{ const left = SM.end-Date.now(), el=$("#clock"); if(el) el.textContent = left>0 ? clockTxt(left) : "Time's up"; if(left<=0 && !SM.over){ keepOpen(); SM.over=true; SM.timeUp=true; clearInterval(simTimer); smFinish(); return; }
+    if(++tick % 20 === 0 && S.ip && S.ip.kind==="sm"){ S.ip.left = Math.max(1000, left); save(); } }, 500);   // every 10 s, so a reload keeps the time left
   smNext();
 }
 // when a drill stops mid-answer, keep a written or spoken response that was already typed so it still gets scored
@@ -710,16 +814,18 @@ function smNext(){
   if(SM.i >= SM.q.length){ SM.over = true; clearInterval(simTimer); return smFinish(); }
   let {it,k} = SM.q[SM.i]; if(it.gen){ it = genQ(it.gen, dFor(nm(k))); SM.q[SM.i].it = it; }
   const cfg = SIM[SM.sid], s = SM.sid;
-  main.innerHTML = `<section class="band"><div class="runner"><div class="rhead"><span class="tag ${SKM[s].ex}">${SKM[s].ex} · timed</span><h2>${esc(cfg.label)} · ${esc(nodeName(k))}</h2><b class="clock" id="clock">${cfg.min}:00 left</b></div>
+  main.innerHTML = `<section class="band"><div class="runner"><div class="rhead"><span class="tag ${SKM[s].ex}">${SKM[s].ex} · timed</span><h2>${esc(cfg.label)} · ${esc(nodeName(k))}</h2><b class="clock" id="clock">${clockTxt(Math.max(0, SM.end-Date.now()))}</b></div>
     <div class="meter"><span>Item ${SM.i+1} of ${SM.q.length}</span><div class="bar"><i style="width:${SM.i/SM.q.length*100}%;--c:var(--ink)"></i></div></div>
     <div id="slot"></div><div class="acts" style="margin-top:14px"><button class="btn ghost sm" id="skipI">Skip this item</button><button class="btn ghost sm" id="endS">End drill and score it</button></div></div></section>`;
-  const rec = (sc, info) => { if(SM.over) return; SM.res[SM.i] = {it, k, sc: sc==null?0:sc, text: info&&info.text, given: info&&info.given}; SM.i++; smNext(); };
+  const rec = (sc, info) => { if(SM.over) return; SM.res[SM.i] = {it, k, sc: sc==null?0:sc, text: info&&info.text, given: info&&info.given}; SM.i++;
+    S.ip = SM.i < SM.q.length ? simIp() : null; save(); smNext(); };
   mountItem($("#slot"), it, "sim", rec);
   $("#skipI").onclick = () => rec(0, {given:"skipped"});
   $("#endS").onclick = () => { keepOpen(); SM.over = true; clearInterval(simTimer); smFinish(); };
 }
 async function smFinish(){
   const cfg = SIM[SM.sid], s = SM.sid;
+  S.ip = null; save();
   main.innerHTML = `<section class="band"><div class="res"><h1>Scoring your ${esc(cfg.label.toLowerCase())}…</h1><p class="muted" id="gst">${SM.res.some(r=>r&&r.text)?"Claude is scoring your written and spoken responses.":""}</p></div></section>`;
   for(const r of SM.res){ if(r && r.text!=null && (r.it.t==="wr"||r.it.t==="iv")){ try { const g = await claudeGrade(r.it.t==="iv"?"iv":r.it.kind, r.it, r.text); r.g = g; r.sc = toS(r.it.t==="iv"?"iv":r.it.kind, g.band); } catch(e){ r.g = null; r.sc = 0; r.ungraded = true; } } }
   // answers Claude couldn't score are left out of the score instead of counting as 0
@@ -991,35 +1097,58 @@ const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 const MINS = {tc:6,se:5,rc:8,ra:7,ar:7,al:7,ge:7,da:7,qc:6,di:7,es:35,cw:5,dl:7,ac:9,cr:4,cv:6,an:6,at:8,bs:5,em:10,ad:13,rp:5,iv:6};
 const VOC_MIN = 5;
 const allNodes = () => skills().flatMap(s=>s.nodes.map(n=>s.id+"."+n[0]));
+// ---------- studying both exams ----------
+const other = () => T()==="GRE" ? "TOEFL" : "GRE";
+const withTrack = (t, fn) => { const o = S.track; S.track = t; try { return fn(); } finally { S.track = o; } };
+const combined = () => S.both && S.placed.GRE && S.placed.TOEFL;
+// the day's total study goal (weekend days can have their own)
+const budgetOn = d => { const w = parseDay(d).getDay(); return (w===0||w===6) && S.prefs.minsWE!=null ? S.prefs.minsWE : S.prefs.mins; };
+// GRE's share of the daily time when studying both: by practice still needed, per day left before each test
+function shareGRE(){
+  if(!combined()) return S.track==="GRE" ? 1 : 0;
+  const w = t => withTrack(t, () => { const wl = weeksLeft(), days = wl.date && wl.days>0 ? wl.days : 56; return Math.max(60, needMins()) / Math.max(7, days); });
+  const g = w("GRE"), f = g / (g + w("TOEFL"));
+  return clamp(f, .2, .8);
+}
+// this exam's minutes on day d: the whole goal, or its share when studying both (the two shares add up to the goal)
+const trackBudget = (d, f) => { const b = budgetOn(d); if(!combined()) return b; const g = Math.round(b * (f==null ? shareGRE() : f)); return T()==="GRE" ? g : b - g; };
+// the calendar for both exams merged day by day (or this exam's alone)
+function calAll(n){
+  if(!combined()) return buildCal(n);
+  const f = shareGRE(), cg = withTrack("GRE", () => buildCal(n, f)), ct = withTrack("TOEFL", () => buildCal(n, f));
+  return cg.map((c,i) => ({d:c.d, rest:c.rest, items:[...c.items, ...ct[i].items]}));
+}
 // weakest section relative to its target: the one a weekly timed drill should cover
 const weakest = () => skills().map(s=>s.id).sort((a,b)=>skM(a)/tgM(a)-skM(b)/tgM(b))[0];
 // plan `n` days from today: each study day gets sessions that fit the daily time budget, chosen by gap to target
 // on a simulated copy of mastery (each planned session is assumed to add about 5 points), plus vocabulary on GRE
 // and one timed drill a week. Computed fresh every time, so a missed day simply moves its work forward.
-function buildCal(n){
+function buildCal(n, f){
   const ks = allNodes(); if(!ks.length) return [];
   const m = {}; ks.forEach(k=>m[k]=nm(k));
   const sk = s => { const ns=SKM[s].nodes; return ns.reduce((a,x)=>a+m[s+"."+x[0]],0)/ns.length; };
   const times = {};   // stations already planned this week lose a little priority, so the days vary
   const pri = k => { const s=k.split(".")[0]; return (tgM(s)-m[k]) + .4*(tgM(s)-sk(s)) - (m[k]>=85?100:0) + (faded(k)?12:0) - 7*(times[k]||0); };
   const lastSim = S.sims.find(x=>TRACK[T()].includes(x.sid));
-  let sinceDrill = lastSim ? Math.round((parseDay(today())-parseDay(lastSim.d))/864e5) : 99;
-  const out = [], budget = S.prefs.mins, g = T()==="GRE";
+  // no drill yet: the first one comes on day 4 of the plan at the earliest, after some practice
+  const start = (S.hist.find(h=>h.t===T()) || {d:today()}).d;
+  let sinceDrill = lastSim ? Math.round((parseDay(today())-parseDay(lastSim.d))/864e5) : 3 + Math.max(0, Math.round((parseDay(today())-parseDay(start))/864e5));
+  const out = [], g = T()==="GRE", slack = combined() ? 0 : 3;
   for(let i=0;i<n;i++){
     const d = addDays(today(), i), dow = parseDay(d).getDay();
     if(!S.prefs.days.includes(dow)){ out.push({d, rest:true, items:[]}); sinceDrill++; continue; }
-    let left = budget; const items = [];
+    const budget = trackBudget(d, f); let left = budget; const items = [];
     if(g && budget>=15){ items.push({kind:"vocab", min:VOC_MIN}); left -= VOC_MIN; }
     const ws = weakest();
     if(sinceDrill>=6 && SIM[ws] && left >= SIM[ws].min){ items.push({kind:"drill", sid:ws, min:SIM[ws].min}); left -= SIM[ws].min; sinceDrill = 0; }
     else sinceDrill++;
     const used = new Set();
     while(left >= 4){
-      const c = ks.filter(k=>!used.has(k) && MINS[k.split(".")[1]] <= left+3).sort((a,b)=>pri(b)-pri(a))[0];
+      const c = ks.filter(k=>!used.has(k) && MINS[k.split(".")[1]] <= left+slack).sort((a,b)=>pri(b)-pri(a))[0];
       if(!c) break;
       used.add(c); times[c] = (times[c]||0)+1; items.push({kind:"st", k:c, min:MINS[c.split(".")[1]]}); left -= MINS[c.split(".")[1]]; m[c] = Math.min(100, m[c]+5);
     }
-    if(!items.some(x=>x.kind==="st") && !items.some(x=>x.kind==="drill")){ const c = ks.slice().sort((a,b)=>MINS[a.split(".")[1]]-MINS[b.split(".")[1]]||pri(b)-pri(a))[0]; items.push({kind:"st", k:c, min:MINS[c.split(".")[1]]}); }
+    if(!items.some(x=>x.kind==="st") && !items.some(x=>x.kind==="drill") && budget>0){ const c = ks.slice().sort((a,b)=>MINS[a.split(".")[1]]-MINS[b.split(".")[1]]||pri(b)-pri(a))[0]; items.push({kind:"st", k:c, min:MINS[c.split(".")[1]]}); }
     out.push({d, rest:false, items});
   }
   return out;
@@ -1034,10 +1163,12 @@ function calDone(it){
 // how much study the remaining gap needs, against the time the plan has before test day
 function fitCheck(){
   const wl = weeksLeft(); if(!wl.date || wl.days<=0) return null;
-  const need = allNodes().reduce((a,k)=>{ const s=k.split(".")[0], gap=Math.max(0, tgM(s)-nm(k)); return a + Math.ceil(gap/5)*MINS[k.split(".")[1]]; },0);
-  const have = Math.round(wl.days * S.prefs.days.length/7 * S.prefs.mins);
+  const need = needMins(), f = shareGRE();
+  let have = 0; for(let i=0;i<Math.min(wl.days,730);i++){ const d = addDays(today(), i); if(S.prefs.days.includes(parseDay(d).getDay())) have += trackBudget(d, f); }
   return {need, have, ok: need <= have};
 }
+// minutes of practice this exam still needs to close every gap (about 5 mastery points a session)
+const needMins = () => allNodes().reduce((a,k)=>{ const s=k.split(".")[0], gap=Math.max(0, tgM(s)-nm(k)); return a + Math.ceil(gap/5)*MINS[k.split(".")[1]]; },0);
 const hrs = mins => mins<90 ? `${mins} minutes` : `${Math.round(mins/6)/10} hours`;
 
 // ---------- mastery decay ----------
@@ -1090,6 +1221,7 @@ function flagWords(it){
 function vBump(){ if(S.vq.d!==today()) S.vq = {d:today(), n:0, nw:0}; }
 let VS = null;
 function startVocab(){
+  S.track = "GRE";
   vBump();
   const due = shuffle(vDue()).slice(0,20).map(w=>({w, kind: Math.random()<.5?"def":"ctx"}));
   const fresh = vNewOrder().slice(0, vNewLeft());
@@ -1184,7 +1316,7 @@ function histAt(n, s){
 function weekStats(){
   const ds = lastDays(7), prev = lastDays(14).slice(0,7);
   const mins = ds.reduce((a,d)=>a+(S.tm[d]||0),0)/60, pmins = prev.reduce((a,d)=>a+(S.tm[d]||0),0)/60;
-  const goal = ds.filter(d=>S.prefs.days.includes(parseDay(d).getDay())).length * S.prefs.mins;
+  const goal = ds.filter(d=>S.prefs.days.includes(parseDay(d).getDay())).reduce((a,d)=>a+budgetOn(d),0);
   const sess = S.log.filter(l=>ds.includes(l.d) && TRACK[T()].includes(l.k.split(".")[0])).length;
   const o0 = histAt(7), o1 = overall().M;
   const words = T()==="GRE" ? Object.values(S.vc).filter(c=>c.l && ds.includes(c.l)).length : null;
@@ -1195,14 +1327,14 @@ function vReport(){
   const ss = skills(), w = weekStats(), g = T()==="GRE";
   const tile = (lbl, val, sub) => `<div class="tile"><span>${lbl}</span><strong>${val}</strong>${sub?`<em>${sub}</em>`:""}</div>`;
   const sign = v => v==null ? "—" : (v>=0?"+":"")+v;
-  const accRow = s => { const a = S.acc[s.id] || [[0,0],[0,0],[0,0]]; return `<tr><td>${esc(s.name)}</td>${a.map(([r,n])=>`<td>${n?`${Math.round(r/n*100)}% <span class="muted small">(${n})</span>`:"<span class=\"muted\">—</span>"}</td>`).join("")}</tr>`; };
-  const secRow = s => { const now = skM(s.id), w7 = histAt(7, s.id), w30 = histAt(30, s.id); return `<tr><td><i class="key" style="background:${sColor(s.id)}"></i>${esc(s.name)}</td><td>${Math.round(now)}%</td><td>${w7==null?"—":sign(Math.round(now-w7))}</td><td>${w30==null?"—":sign(Math.round(now-w30))}</td><td>${fmtEst(s.id, est(s.id, now))}${g?"":" · "+CEFR(est(s.id,now))}</td><td>${fmtEst(s.id,+tgVal(s.id))}</td></tr>`; };
+  const accRow = s => { const a = S.acc[s.id] || [[0,0],[0,0],[0,0]]; return `<tr><td>${esc(s.name)}</td>${a.map(([r,n],i)=>`<td data-l="${["Easy","Medium","Hard"][i]}">${n?`${Math.round(r/n*100)}% <span class="muted small">(${n})</span>`:"<span class=\"muted\">—</span>"}</td>`).join("")}</tr>`; };
+  const secRow = s => { const now = skM(s.id), w7 = histAt(7, s.id), w30 = histAt(30, s.id); return `<tr><td><i class="key" style="background:${sColor(s.id)}"></i>${esc(s.name)}</td><td data-l="To target">${Math.round(ready(s.id)*100)}%</td><td data-l="Mastery">${Math.round(now)}%</td><td data-l="Change, 7 days">${w7==null?"—":sign(Math.round(now-w7))}</td><td data-l="Change, 30 days">${w30==null?"—":sign(Math.round(now-w30))}</td><td data-l="Estimate">${fmtEst(s.id, est(s.id, now))}${g?"":" · "+CEFR(est(s.id,now))}</td><td data-l="Target">${fmtEst(s.id,+tgVal(s.id))}</td></tr>`; };
   main.innerHTML = `<section class="band hero"><div class="wrap"><div><span class="tag ${T()}" style="background:#ffffff26">${T()} progress report</span><h1 style="margin-top:10px">This week: ${hrs(w.mins)} of study${w.goal?`, ${Math.round(w.mins/w.goal*100)}% of your goal`:""}.</h1>
-   <p style="margin-top:10px">${w.active} active day${w.active===1?"":"s"} in the last 7. ${w.dm!=null?`Overall mastery ${sign(w.dm)} points this week. `:""}${w.pmins||w.mins?`Last week: ${hrs(w.pmins)}.`:""}</p></div></div></section>
-   <section class="band"><div class="wrap"><div class="tiles">${tile("Study time, 7 days", hrs(w.mins), w.goal?`goal ${hrs(w.goal)}`:"")}${tile("Sessions", w.sess, "")}${tile("Overall mastery", Math.round(overall().M)+"%", w.dm!=null?`${sign(w.dm)} this week`:"")}${tile("Stations mastered", `${w.mast} of ${w.total}`, "85% or higher")}${g?tile("New words", w.words, `${vKnown()} known in total`):""}${tile("Streak", streak()+" day"+(streak()===1?"":"s"), "")}</div>
+   <p style="margin-top:10px">${w.active} active day${w.active===1?"":"s"} in the last 7. You're ${Math.round(overall().toward)}% of the way to your targets. ${w.dm!=null?`Average mastery ${sign(w.dm)} points this week. `:""}${w.pmins||w.mins?`Last week: ${hrs(w.pmins)}.`:""}</p></div></div></section>
+   <section class="band"><div class="wrap"><div class="tiles">${tile(S.both?"Study time, 7 days (both exams)":"Study time, 7 days", hrs(w.mins), w.goal?`goal ${hrs(w.goal)}`:"")}${tile("Sessions", w.sess, "")}${tile("To your targets", Math.round(overall().toward)+"%", "same as your home screen")}${tile("Average mastery", Math.round(overall().M)+"%", w.dm!=null?`${sign(w.dm)} this week`:"")}${tile("Stations mastered", `${w.mast} of ${w.total}`, "85% or higher")}${g?tile("New words", w.words, `${vKnown()} known in total`):""}${tile("Streak", streak()+" day"+(streak()===1?"":"s"), "")}</div>
     <div class="two" style="margin-top:28px"><div><h2 style="margin-bottom:6px">Mastery by section</h2><p class="muted small" style="margin:0 0 10px">Each line is one section, from your daily snapshots.</p><div class="legend" id="secLeg">${ss.map(s=>`<span><i style="background:${sColor(s.id)}"></i>${esc(s.name)}</span>`).join("")}</div><div class="fig" id="secHist" style="margin-top:8px"></div></div>
      <div><h2 style="margin-bottom:6px">Daily study time</h2><p class="muted small" style="margin:0 0 10px">Minutes per day over the last 14 days. The dashed line is your daily goal.</p><div class="fig" id="minChart"></div></div></div>
-    <h2 style="margin:28px 0 12px">Sections</h2><div class="scroll"><table class="gt stack"><thead><tr><th>Section</th><th>Mastery</th><th>7 days</th><th>30 days</th><th>Estimate</th><th>Target</th></tr></thead><tbody>${ss.map(secRow).join("")}</tbody></table></div>
+    <h2 style="margin:28px 0 12px">Sections</h2><div class="scroll"><table class="gt stack"><thead><tr><th>Section</th><th>To target</th><th>Mastery</th><th>7 days</th><th>30 days</th><th>Estimate</th><th>Target</th></tr></thead><tbody>${ss.map(secRow).join("")}</tbody></table></div>
     <h2 style="margin:28px 0 6px">Accuracy by difficulty</h2><p class="muted small" style="margin:0 0 10px">Share of practice and drill questions answered correctly, with the number of questions in brackets.</p><div class="scroll"><table class="gt stack"><thead><tr><th>Section</th><th>Easy</th><th>Medium</th><th>Hard</th></tr></thead><tbody>${ss.map(accRow).join("")}</tbody></table></div>
     <div class="acts" style="margin-top:22px"><button class="btn" id="rBack">Back to my map</button></div></div></section>`;
   $("#rBack").onclick = () => route("home");

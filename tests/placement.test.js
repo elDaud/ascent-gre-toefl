@@ -36,7 +36,7 @@ test("GRE: goals are saved, the test is 6 Verbal + 6 Quant + 1 essay, adapts its
   assert.equal(await ev(a, () => window.__t.S.route.GRE.length), 11);
   await clean(a, "results");
   await a.page.click("#toMap");
-  assert.match(await a.page.textContent("h1"), /^Ana, your GRE prep is at Level [56]/);
+  assert.match(await a.page.textContent("h1"), /^Ana, your GRE prep is (9\d|100)% of the way to your targets/);
   await clean(a, "home");
   await a.close();
 });

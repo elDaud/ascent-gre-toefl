@@ -1,7 +1,7 @@
 // The personal learning map: station order, live reordering, today's next steps, pacing to the test date, layout.
 const test = require("node:test");
 const assert = require("node:assert");
-const { withApp, closeBrowser, placedState, bothPlaced, ev, clean, mainText } = require("./helpers/harness");
+const { withApp, openApp, closeBrowser, placedState, bothPlaced, ev, clean, mainText, runPlacement } = require("./helpers/harness");
 test.after(closeBrowser);
 
 const NOW = "2026-12-04T10:00:00";
@@ -27,9 +27,14 @@ test("the map has every station of the exam exactly once, and the biggest gap to
   });
 });
 
-test("the live map moves mastered stations behind you and marks 'You are here'; turning it off keeps the placement order", async () => {
-  await withApp({ state: placedState("GRE", 40, { "gq.di": 90, "gv.ra": 88 }), now: NOW }, async a => {
+test("mastered stations leave the road for an 'Already mastered' list, the road starts with the biggest need, 'You are here' is marked; turning the live map off keeps the placement order", async () => {
+  await withApp({ state: placedState("GRE", 40, { "gq.di": 90, "gv.ra": 88, "gv.rc": 10 }), now: NOW }, async a => {
     assert.deepEqual((await ev(a, () => window.__t.S.route.GRE)).slice(0, 2).sort(), ["gq.di", "gv.ra"]);
+    const road = await a.page.locator("#route .stn").evaluateAll(b => b.map(x => x.dataset.go));
+    assert.equal(road.length, 9);
+    assert.ok(!road.includes("gq.di") && !road.includes("gv.ra"), "no mastered station on the road");
+    assert.equal(road[0], "gv.rc", "the weakest station comes first");
+    assert.match(await a.page.innerText("#mastered"), /Already mastered: 2 stations/);
     assert.equal(await a.page.locator(".stn.here").count(), 1);
     assert.match(await a.page.innerText("#route"), /You are here/);
     await a.page.click("#navSet"); await a.page.uncheck("#fLive"); await a.page.click("#saveGo");
@@ -51,7 +56,8 @@ test("today's next steps are 3 different stations of the current exam, weakest f
     assert.match(await a.page.innerText(".hero p"), /Next up: Sentence Equivalence/);
     // with everything mastered there is still a sensible next step
     await ev(a, () => { const t = window.__t; Object.keys(t.S.m).forEach(k => t.S.m[k] = 95); t.route("home"); });
-    assert.equal((await ev(a, () => window.__t.plan())).length, 3);
+    const all = await ev(a, () => window.__t.plan());
+    assert.ok(all.length >= 3 && new Set(all).size === all.length, JSON.stringify(all));
     await clean(a);
   });
 });
@@ -65,6 +71,13 @@ test("the map is paced in weeks up to the test date (none: 8, tomorrow: 1, past:
       assert.equal(await ev(a, () => window.__t.weeksLeft().w), w, String(dt));
       assert.match(await mainText(a), new RegExp(`paced over ${w} weeks?\\.`), String(dt));
       if (hero) assert.match(await a.page.innerText(".hero p"), hero);
+      // week labels cover week 1 to the last week with none skipped ("Week 3", "Weeks 4–8")
+      const wk = (await a.page.locator("#route .wk").allInnerTexts()).map(t => t.match(/\d+/g).map(Number));
+      if (w > 1) {
+        assert.equal(wk[0][0], 1, String(dt));
+        wk.slice(1).forEach((r, i) => assert.equal(r[0], wk[i][wk[i].length - 1] + 1, `${dt}: ${JSON.stringify(wk)}`));
+        assert.equal(wk[wk.length - 1].slice(-1)[0], w, String(dt));
+      }
       assert.doesNotMatch(await a.page.innerText(".hero p"), /Test day is here/);
       await clean(a, String(dt));
     });
@@ -89,4 +102,20 @@ test("the map fits a phone and a desktop screen with no overflow or overlapping 
       await clean(a, at);
     });
   }
+});
+
+test("on a phone, placement results and the progress report keep their labels and nothing overlaps", async () => {
+  const over = () => { const bs = [...document.querySelectorAll(".lvrow > *")].map(e => e.getBoundingClientRect());
+    let n = 0; bs.forEach((a, i) => bs.slice(i + 1).forEach(b => { if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) n++; })); return n; };
+  const a = await openApp({ viewport: { width: 360, height: 740 } });
+  try {
+    await a.page.click('.trk[data-t="GRE"]'); await a.page.click("#startPl");
+    await runPlacement(a, "idk");
+    assert.equal(await ev(a, over), 0, "placement result rows overlap");
+    assert.equal(await ev(a, () => document.documentElement.scrollWidth > innerWidth), false);
+    await a.page.click("#toMap"); await a.page.click("#navReport");
+    const r = await ev(a, () => [...document.querySelectorAll("table.stack td:not(:first-child)")].map(td => [td.dataset.l || "", getComputedStyle(td, "::before").content]));
+    assert.ok(r.length >= 15 && r.every(([l, c]) => l && c.includes(l)), JSON.stringify(r));
+    await clean(a);
+  } finally { await a.close(); }
 });
