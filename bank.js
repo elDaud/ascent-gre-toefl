@@ -173,5 +173,8 @@ const I = [
 ...["We're researching how people use technology. To begin, which device do you use most each day?","What do you mainly use it for?","Describe a time when technology made something much easier for you.","Some people believe young children should not have smartphones. What is your view, and why?"].map((q,i)=>({n:"ts.iv",t:"iv",s:"tech",d:i<2?1:i<3?2:3,q}))
 ];
 I.forEach((it,i)=>{it.id=it.id||("i"+i);it.t=it.t||"mc"});
+// merge the second bank (bank-ets.js), if it loaded first
+const X = window.BANK_ETS;
+if(X){ Object.assign(P, X.P); I.push(...X.I); }
 return {P, I};
 })();

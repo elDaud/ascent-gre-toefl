@@ -6,6 +6,7 @@ const path = require("path");
 const { openApp, closeBrowser, placedState, ROOT } = require("./helpers/harness");
 
 global.window = global.window || {};
+require(path.join(ROOT, "bank-ets.js"));
 require(path.join(ROOT, "bank.js"));
 const BANK = global.window.BANK;
 
@@ -97,6 +98,42 @@ test.describe("C1 bank integrity", () => {
       }
     }
     assert.deepEqual(bad, []);
+  });
+});
+
+// ---------------- C1b second bank (bank-ets.js) ----------------
+test.describe("C1b second bank", () => {
+  const E = global.window.BANK_ETS;
+  test("is merged into BANK with unique e.* ids", () => {
+    assert.ok(E && E.I.length >= 150, "bank-ets.js missing or small");
+    const ids = new Set(BANK.I.map(i => i.id));
+    assert.deepEqual(E.I.filter(i => !ids.has(i.id) || !/^e\./.test(i.id)).map(i => i.id), []);
+    for (const k of Object.keys(E.P)) assert.ok(k in BANK.P, `passage ${k} not merged`);
+  });
+  test("every multiple-choice item has an explanation, and fixed Quant items are well formed", () => {
+    const bad = [];
+    for (const i of E.I) {
+      if (["mc", "ms", "se", "tc", "num"].includes(i.t) && !i.x) bad.push(`${i.id}: no explanation`);
+      if (i.t === "num" && !Number.isFinite(i.a)) bad.push(`${i.id}: num answer ${i.a}`);
+      if (i.fiveChoice && i.o.length !== 5) bad.push(`${i.id}: fiveChoice with ${i.o.length} options`);
+      if (i.qc && (i.o.length !== 4 || !(i.a >= 0 && i.a < 4))) bad.push(`${i.id}: QC shape`);
+      if (i.n.startsWith("gq.") && !["mc", "ms", "num"].includes(i.t)) bad.push(`${i.id}: Quant type ${i.t}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+  test("[HARD] Complete the Words paragraphs are 70-100 words with 10 blanks", () => {
+    const bad = [];
+    for (const i of E.I.filter(i => i.t === "cw")) {
+      const sents = i.q.match(/[^.!?]+[.!?]+\s*/g); let wi = 0, b = 0;
+      sents.slice(1).join("").split(/(\s+)/).forEach(t => { const m = t.match(/^([A-Za-z]+)/); if (m) { wi++; if (wi % 2 === 0 && m[1].length >= 2 && b < 10) b++; } });
+      if (nWords(i.q) < 70 || nWords(i.q) > 100 || b !== 10) bad.push(`${i.id}: ${nWords(i.q)} words, ${b} blanks`);
+    }
+    assert.deepEqual(bad, []);
+  });
+  test("Quant practice queues mix fixed bank questions with generated ones", async () => {
+    const p = await page();
+    const r = await p.evaluate(() => { let fixed = 0, gen = 0; for (let i = 0; i < 200; i++) window.__t.queueFor("gq.qc", 5, 2).forEach(q => q.gen ? gen++ : fixed++); return {fixed, gen}; });
+    assert.ok(r.fixed > 0 && r.gen > r.fixed, JSON.stringify(r));
   });
 });
 
