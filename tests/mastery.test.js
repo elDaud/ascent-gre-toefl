@@ -1,7 +1,7 @@
 // Mastery and progress: how practice moves a station's mastery and level, decay, and progress tracking over time.
 const test = require("node:test");
 const assert = require("node:assert");
-const { withApp, openApp, closeBrowser, placedState, bothPlaced, dayStr, ev, clean, runSession } = require("./helpers/harness");
+const { withApp, openApp, closeBrowser, placedState, bothPlaced, dayStr, ev, clean, runSession, answer } = require("./helpers/harness");
 test.after(closeBrowser);
 
 const NOW = "2026-12-07T10:00:00";
@@ -46,6 +46,39 @@ for (const track of ["GRE", "TOEFL"]) {
     await a.close();
   });
 }
+
+test("the home headline, ring and section cards agree: progress is toward targets and names the section furthest behind", async () => {
+  // Verbal 137 against 152, Quant above its target, Writing on target: no overall "Proficient" hiding the Verbal gap
+  const S = placedState("GRE", 0, { "gv.tc": 17.5, "gv.se": 17.5, "gv.rc": 17.5, "gv.ra": 17.5, "gq.ar": 90, "gq.al": 90, "gq.ge": 90, "gq.da": 90, "gq.qc": 90, "gq.di": 90, "gw.es": 75 });
+  S.tg = { gv: 152, gq: 160, gw: 4.5, tf: 5 };
+  await withApp({ state: S }, async a => {
+    const toward = await ev(a, () => Math.round(window.__t.overall().toward));
+    assert.equal(toward, 77);
+    const h1 = await a.page.textContent(".hero h1"), ring = await a.page.textContent(".ring b");
+    assert.match(h1, new RegExp(`prep is ${toward}% of the way to your targets`));
+    assert.match(ring, new RegExp(`^${toward}%`));
+    assert.doesNotMatch(await a.page.innerText(".hero"), /Level|Proficient|mastery/i);
+    assert.match(await a.page.innerText("#behind"), /Furthest behind: Verbal Reasoning, estimated 137 against your target of 152/);
+    assert.match(await a.page.innerText(".skc >> nth=0"), /32% to target/);
+    await ev(a, () => { const t = window.__t; Object.keys(t.S.m).forEach(k => { t.S.m[k] = 95; }); t.route("home"); });
+    assert.match(await a.page.innerText("#behind"), /Every section has reached its target/);
+    await clean(a);
+  });
+});
+
+test("a session below 60% never raises mastery or says 'Level up', and the result leads with the score", async () => {
+  await withApp({ state: placedState("GRE", 50) }, async a => {
+    await ev(a, () => window.__t.startSession("gv.tc"));
+    for (const good of [true, true, false, false]) await answer(a, good);
+    await ev(a, () => { window.__t.S.m["gv.tc"] = 70; });   // as if partial credit had pushed it up
+    await answer(a, false);
+    await a.page.waitForSelector("#again");
+    assert.equal(await ev(a, () => window.__t.S.m["gv.tc"]), 50);
+    const msg = await a.page.innerText("#resMsg");
+    assert.match(msg, /^You got 2 of 5 right\. Mastery only goes up when you earn at least 60% of the credit, so it stays at 50%/);
+    assert.doesNotMatch(msg, /Level up/);
+  });
+});
 
 test("ending a session on the first item logs nothing; ending later scores the partial session", async () => {
   await withApp({ state: placedState("GRE", 50) }, async a => {

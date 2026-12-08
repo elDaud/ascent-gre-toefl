@@ -21,7 +21,7 @@ window.__t = {
   skM,est,tgM,overall,toeflOverall,plan,buildRoute,snapshot,streak,weeksLeft,
   queueFor,SESSN,stepM,matchWords,rpScore,parseNum,bsShow,claudeGrade,
   buildCal,fade,faded,addTime,flagWords,vNewOrder,VBY,
-  route,startPlacement,startSession,startSim,readGoals,nm,today
+  route,startPlacement,startSession,startSim,readGoals,nm,today,calAll,shareGRE
 };
 `;
 
