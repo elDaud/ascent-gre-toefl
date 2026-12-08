@@ -5,7 +5,7 @@ They use Node's built-in test runner, so there is nothing to install besides Pla
 
 ```
 npm i -D playwright && npx playwright install chromium   # once
-node --test tests/                                         # everything
+node --test tests/*.test.js                                # everything
 node --test tests/hard-cases.test.js                       # only the hard / edge cases
 ```
 
@@ -15,6 +15,7 @@ node --test tests/hard-cases.test.js                       # only the hard / edg
 | `content.test.js` | Question bank integrity and the GRE Quant generators |
 | `gre-flows.test.js` | GRE placement, practice and timed drills |
 | `toefl-flows.test.js` | TOEFL placement, practice and timed drills |
+| `features.test.js` | Vocabulary trainer, explanations, study calendar and daily goal, mastery decay, live map, progress report |
 | `state.test.js` | Saving, restoring, migration, settings, dates, layout |
 | `helpers/harness.js` | Opens the app. It serves a copy of `app.js` that also exposes internals on `window.__t`, so tests can read state. The shipped app is not changed. |
 

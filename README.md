@@ -11,6 +11,11 @@ An interactive web app that prepares you for **either** the GRE General Test **o
 - **Personal learning map**: one station per official question type. Your weakest areas come first, and the map is paced in weeks up to your test date.
 - **Adaptive practice**: every question type has an "On the real test" note, and every question has an explanation.
 - **Timed section drills**: official question types on the official clock, with no feedback until the end, followed by a full review.
+- **Daily goal and study calendar**: pick how many minutes a day and which days you study. Today's plan and the next 7 days are built from that budget and your gaps, with one timed drill a week; a missed day moves its work forward, and a check warns you if the plan can't close your gaps before test day. A goal bar shows today's study minutes.
+- **Mastery decay and live map** (each can be turned off in Settings): after 10 days without practice a station's mastery fades by 1.5 points a week (at most 15) and is marked "Refresh"; the live map reorders after every session, with mastered stations behind you and a "You are here" marker.
+- **GRE vocabulary trainer**: a compact "Today's words" panel beside the learning map (word of the day, today's new and review words), 200 original words in 10 sets, spaced flashcards (reviews after 1, 3, 7, 14 and 30 days), meaning and sentence-context quizzes, and words from missed Text Completion and Sentence Equivalence questions moved to the front of the queue.
+- **Explain it another way**: after answering, ask Claude for a different explanation, or for why your answer is wrong (Claude artifact only).
+- **Progress report**: weekly study time against your goal, sessions, mastery change, a chart per section, daily study minutes and accuracy by difficulty.
 - **Exam guide**: a summary of ETS's official structure, timing, adaptivity and score scales.
 - **Progress tracking**: levels 1–6 for each section, progress bars marked with your targets, a chart over time, and estimated scores:
   - GRE: Verbal and Quant on the 130–170 scale, Analytical Writing on 0–6
@@ -48,6 +53,7 @@ All practice content is original and written in these formats. None of it is cop
 | `index.html` | Page shell and styles |
 | `app.js` | Tracks, placement, mastery model, learning map, practice, timed drills, exam guide |
 | `bank.js` | Question bank: passages, listening scripts, prompts and speaking sets |
+| `vocab.js` | GRE vocabulary list: 200 words with original definitions and example sentences |
 
 ## Running it
 
@@ -57,6 +63,7 @@ Some features only work when the app runs as a Claude artifact:
 
 - syncing progress to your account
 - Claude scoring of essays and interview answers on the official scales
+- "Explain it another way" and "Why is my answer wrong?" explanations
 - spoken audio for listening tasks
 - speech-to-text for speaking tasks
 

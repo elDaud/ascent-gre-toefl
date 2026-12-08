@@ -19,6 +19,7 @@ window.__t = {
   SK,SKM,TRACK,PN,PLEN,LV,CEFR,lvOf,TD,prob,clamp,SIM,GUIDE,G,MSQ,QCT,QCO,toMC,genDI,genQ,fresh,migrate,save,
   skM,est,tgM,tgVal,overall,toeflOverall,priority,plan,buildRoute,snapshot,streak,weeksLeft,
   pickOne,queueFor,SESSN,dFor,stepM,matchWords,rpScore,words,toS,claudeGrade,bsChunks,bsShow,
+  buildCal,byPriority,fade,faded,rawM,touch,addTime,minsOn,recAcc,weekStats,histAt,fitCheck,calDone,vDue,vNewLeft,vKnown,flagWords,startVocab,claudeExplain,VBY,VW,MINS,allNodes,addDays,
   route,startPlacement,startSession,startSim,smFinish,readGoals,nm,T,skills,esc,today
 };
 `;
