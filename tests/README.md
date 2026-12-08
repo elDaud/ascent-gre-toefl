@@ -1,22 +1,31 @@
 # Ascent tests
 
-Browser tests that load the real `index.html` in headless Chromium (Playwright) and drive it the way a student would.
-They use Node's built-in test runner, so there is nothing to install besides Playwright.
+A small, focused suite: each test checks one behavior a student depends on, with exact assertions.
+The tests load the real `index.html` in headless Chromium (Playwright) and use Node's built-in test runner.
 
 ```
 npm i -D playwright && npx playwright install chromium   # once
-node --test tests/*.test.js                                # everything
-node --test tests/hard-cases.test.js                       # only the hard / edge cases
+node --test tests/*.test.js                                # everything (about 15 seconds)
+node --test tests/scoring.test.js                          # one area
 ```
 
-| File | What it covers |
+| File | What it guarantees |
 | --- | --- |
-| `hard-cases.test.js` | **The regression file.** Hard and edge cases, one test per case ID (HC-xx). Run it after every upgrade. |
-| `content.test.js` | Question bank integrity and the GRE Quant generators |
-| `gre-flows.test.js` | GRE placement, practice and timed drills |
-| `toefl-flows.test.js` | TOEFL placement, practice and timed drills |
-| `features.test.js` | Vocabulary trainer, explanations, study calendar and daily goal, mastery decay, live map, progress report |
-| `state.test.js` | Saving, restoring, migration, settings, dates, layout |
-| `helpers/harness.js` | Opens the app. It serves a copy of `app.js` that also exposes internals on `window.__t`, so tests can read state. The shipped app is not changed. |
+| `bank.test.js` | Every bank item is well formed and its answer key is valid; task formats match ETS (Listen and Repeat sets, Interview sets, Complete the Words, Build a Sentence); every generated GRE Quant question is answered correctly; practice and drill queues have their planned length |
+| `placement.test.js` | GRE and TOEFL placement: section lengths, adaptive difficulty, high and low results, skipping a section, the self-scored placement essay |
+| `learning-map.test.js` | Every station appears once, weakest first; the live map; today's next steps; pacing to the test date; layout on phone and desktop |
+| `mastery.test.js` | The mastery model and levels; practice on every station of both exams moves mastery the right way; decay; broken saved values; snapshots, streak and the progress report |
+| `scoring.test.js` | Official scales (130–170, 0–6, 1–6 bands, CEFR); timed drill results and endings; unscored responses left out; Claude grade clamping; Listen and Repeat; numeric entry; answer rules per question type |
+| `vocab.test.js` | The 200-word list; the first session; spaced-repetition intervals; missed Verbal words moving to the front |
+| `daily-plan.test.js` | Study calendar budgets, rest days and the weekly drill; the daily goal; the fit check; plan settings |
+| `state.test.js` | Reloads, broken and old (v1) saves, copy and restore (including unsafe text), reset, switching exams, goal limits |
+| `journey.test.js` | A new student's full first visit; "Explain it another way"; listening audio rules |
+| `helpers/harness.js` | Opens the app and answers items. It serves a copy of `app.js` that exposes internals on `window.__t` and records the item on screen as `window.__mounted`; the shipped app is not changed. |
 
 `openApp({claude:"full"})` fakes the Claude artifact runtime (scoring, audio); `openApp({claude:"fail"})` makes scoring fail; the default has no Claude runtime, like opening the file directly.
+
+## Keeping the suite useful
+
+- Every app change updates the tests in the same change: add or adjust the test for the behavior you changed, and delete tests for behavior that no longer exists.
+- Add a test for something a student would notice if it broke. Prefer extending an existing test's table of cases over adding a near-copy.
+- A new bug fix gets one regression assertion inside the test for that area, not a new file.
