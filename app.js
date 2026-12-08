@@ -321,7 +321,8 @@ function pickOne(k, d, used){
 // a practice or drill queue for one station: whole sets where the real test uses sets
 function queueFor(k, want, d){
   const [s,n] = k.split(".");
-  if(s==="gq") return Array.from({length:want},()=>({gen:n}));
+  // Quant: mostly fresh generated questions, with about a third drawn from the fixed bank when it has any
+  if(s==="gq"){ const used = new Set(); return Array.from({length:want},()=>{ const it = Math.random()<.35 ? pickOne(k, d, used) : null; if(it){ used.add(it.id); return it; } return {gen:n}; }); }
   const pool = BANK.I.filter(i=>i.n===k);
   if(!pool.length) return [];
   if(pool.some(gkey)){
